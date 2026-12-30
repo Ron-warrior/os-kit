@@ -6,6 +6,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 python3 -m py_compile "$ROOT/bin/qemu-boot.py"
+python3 "$ROOT/tests/test_qemu_boot.py"
 bash -n "$ROOT/bin/release-sums.sh"
 echo "syntax ok"
 
