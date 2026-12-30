@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""Boot an ISO, a disk or a kernel in QEMU headless, save the log and a screenshot.
+
+One harness for the OS projects (halcora and the Linux kernel repo):
+
+  qemu-boot.py --iso halcora-full.iso --shot boot.png --serial boot.log
+  qemu-boot.py --disk installed.qcow2 --uefi --shot desktop.png
+  qemu-boot.py --kernel arch/x86/boot/bzImage --initrd initrd.img --append "console=ttyS0" --serial klog.txt
+
+It starts QEMU with no window, waits the given time, asks the QEMU monitor for a
+screenshot (PNG), then quits QEMU and prints what it got. Exit code 1 when QEMU
+failed to start or exited before the screenshot.
+"""
+
+import argparse
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+OVMF_CODE_PATHS = [
+    "/usr/share/edk2/x64/OVMF_CODE.4m.fd",
+    "/usr/share/edk2/x64/OVMF_CODE.fd",
+    "/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "/usr/share/OVMF/OVMF_CODE.fd",
+    "/usr/share/qemu/OVMF.fd",
+]
+OVMF_VARS_PATHS = [
+    "/usr/share/edk2/x64/OVMF_VARS.4m.fd",
+    "/usr/share/edk2/x64/OVMF_VARS.fd",
+    "/usr/share/OVMF/OVMF_VARS_4M.fd",
+    "/usr/share/OVMF/OVMF_VARS.fd",
+]
+
+
+def first_existing(paths):
+    for p in paths:
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def monitor_cmd(sock_path, command, timeout=10.0):
+    """Send one monitor command and return the reply text."""
+    deadline = time.time() + timeout
+    while True:
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(2.0)
+            s.connect(sock_path)
+            break
+        except OSError:
+            if time.time() > deadline:
+                raise
+            time.sleep(0.25)
+    out = b""
+    try:
+        # QEMU greets with a banner first. Read what is there, then ask.
+        try:
+            out += s.recv(4096)
+        except socket.timeout:
+            pass
+        s.sendall(command.encode() + b"\n")
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                chunk = s.recv(4096)
+            except socket.timeout:
+                continue
+            if not chunk:
+                break
+            out += chunk
+            if b"(qemu)" in out:
+                break
+    finally:
+        s.close()
+    return out.decode("utf-8", "replace")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--iso", help="boot this ISO from a virtual CD drive")
+    src.add_argument("--disk", help="boot this disk image (qcow2 or raw)")
+    src.add_argument("--kernel", help="boot this bzImage/kernel directly")
+    ap.add_argument("--initrd", help="initrd for --kernel")
+    ap.add_argument("--append", default="console=ttyS0", help="kernel command line for --kernel")
+    ap.add_argument("--uefi", action="store_true", help="boot with OVMF (UEFI) firmware")
+    ap.add_argument("--ovmf", help="OVMF firmware file, if not in a standard place")
+    ap.add_argument("--mem", type=int, default=4096, help="RAM in MB (default 4096)")
+    ap.add_argument("--cpus", type=int, default=2, help="CPU count (default 2)")
+    ap.add_argument("--seconds", type=int, default=90, help="seconds to wait before the screenshot")
+    ap.add_argument("--shot", help="save a PNG screenshot here")
+    ap.add_argument("--serial", help="save the serial/console log here")
+    ap.add_argument("--no-kvm", action="store_true", help="do not use KVM")
+    ap.add_argument("--qemu", default="qemu-system-x86_64", help="QEMU binary")
+    ap.add_argument("qemu_args", nargs=argparse.REMAINDER, help="extra QEMU args after --")
+    a = ap.parse_args()
+
+    if a.initrd and not a.kernel:
+        ap.error("--initrd needs --kernel")
+    if shutil.which(a.qemu) is None and not os.path.isfile(a.qemu):
+        ap.error("QEMU not found: " + a.qemu)
+
+    tmp = tempfile.mkdtemp(prefix="qemu-boot-")
+    sock = os.path.join(tmp, "monitor.sock")
+    cmd = [a.qemu, "-m", str(a.mem), "-smp", str(a.cpus), "-display", "none", "-vga", "std", "-no-reboot"]
+    if not a.no_kvm and os.path.exists("/dev/kvm"):
+        cmd += ["-enable-kvm", "-cpu", "host"]
+
+    if a.iso:
+        cmd += ["-cdrom", a.iso, "-boot", "d"]
+    elif a.disk:
+        fmt = "raw" if a.disk.endswith(".img") else "qcow2"
+        cmd += ["-drive", "file=" + a.disk + ",format=" + fmt + ",if=virtio", "-boot", "c"]
+    else:
+        cmd += ["-kernel", a.kernel, "-append", a.append]
+        if a.initrd:
+            cmd += ["-initrd", a.initrd]
+
+    if a.uefi or a.ovmf:
+        code = a.ovmf or first_existing(OVMF_CODE_PATHS)
+        if not code:
+            ap.error("OVMF firmware not found; pass --ovmf FILE")
+        vars_src = first_existing(OVMF_VARS_PATHS) if not a.ovmf else None
+        if vars_src:
+            vars_copy = os.path.join(tmp, "OVMF_VARS.fd")
+            shutil.copyfile(vars_src, vars_copy)
+            cmd += [
+                "-drive", "if=pflash,format=raw,readonly=on,file=" + code,
+                "-drive", "if=pflash,format=raw,file=" + vars_copy,
+            ]
+        else:
+            cmd += ["-bios", code]
+
+    if a.serial:
+        cmd += ["-serial", "file:" + a.serial]
+    else:
+        cmd += ["-serial", "none"]
+    cmd += ["-monitor", "unix:" + sock + ",server,nowait"]
+    if a.qemu_args:
+        extra = a.qemu_args[1:] if a.qemu_args[0] == "--" else a.qemu_args
+        cmd += [x for x in extra if x]
+
+    print("+ " + " ".join(cmd))
+    log = open(os.path.join(tmp, "qemu.out"), "wb")
+    proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
+
+    ok = True
+    waited = 0
+    while waited < a.seconds:
+        if proc.poll() is not None:
+            ok = False
+            break
+        time.sleep(1)
+        waited += 1
+
+    if ok and a.shot:
+        shot_dir = os.path.dirname(os.path.abspath(a.shot))
+        os.makedirs(shot_dir, exist_ok=True)
+        if os.path.exists(a.shot):
+            os.remove(a.shot)
+        try:
+            monitor_cmd(sock, "screendump " + os.path.abspath(a.shot))
+        except OSError as e:
+            print("monitor failed:", e)
+            ok = False
+        # The file can appear a moment after the monitor answers.
+        for _ in range(40):
+            if os.path.exists(a.shot) and os.path.getsize(a.shot) > 0:
+                break
+            time.sleep(0.25)
+        if not (os.path.exists(a.shot) and os.path.getsize(a.shot) > 0):
+            print("no screenshot was written:", a.shot)
+            ok = False
+
+    if proc.poll() is None:
+        try:
+            monitor_cmd(sock, "quit", timeout=5.0)
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+    log.close()
+
+    qout = open(os.path.join(tmp, "qemu.out"), "rb").read().decode("utf-8", "replace").strip()
+    if qout:
+        print("--- qemu output ---")
+        print(qout[-2000:])
+    if a.serial and os.path.exists(a.serial):
+        print("serial log:", a.serial, os.path.getsize(a.serial), "bytes")
+    if a.shot and os.path.exists(a.shot):
+        print("screenshot:", a.shot, os.path.getsize(a.shot), "bytes")
+    shutil.rmtree(tmp, ignore_errors=True)
+    if not ok:
+        print("BOOT CHECK FAILED")
+        return 1
+    print("BOOT CHECK DONE")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
