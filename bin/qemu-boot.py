@@ -272,6 +272,9 @@ def main():
             cmd += ["-bios", code]
 
     if a.serial:
+        parent = os.path.dirname(os.path.abspath(a.serial))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
         cmd += ["-serial", "file:" + a.serial]
     else:
         cmd += ["-serial", "none"]
