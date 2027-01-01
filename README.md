@@ -5,6 +5,8 @@ Shared tools for the OS projects: halcora and the Linux kernel repo.
 Both projects build a system image and must prove it boots. This repo holds that
 one set of tools so the second project does not write it again.
 
+Used by: halcora, linux-7.3.5-kernel.
+
 ## What is in it
 
 - `bin/qemu-boot.py` - boot an ISO, a disk or a kernel in QEMU with no window.
