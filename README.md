@@ -5,7 +5,17 @@ Shared tools for the OS projects: halcora and the Linux kernel repo.
 Both projects build a system image and must prove it boots. This repo holds that
 one set of tools so the second project does not write it again.
 
-Used by: halcora at 452a2cd53f703cb81e698cb9960cc47063ae8575, linux-7.3.5-kernel at 13805b3f37ed79386331aeb994d9088fb5588adf.
+Used by: halcora at 452a2cd53f703cb81e698cb9960cc47063ae8575, linux-7.3.5-kernel at 13805b3f37ed79386331aeb994d9088fb5588adf. The linux-7.3.5-kernel pin was not verified by this chat because the kernel repo was out of scope.
+
+## Kits
+
+os-kit is part of the kit set. The other kits are
+[ai-wire](https://github.com/Ron-warrior/ai-wire),
+[web-kit](https://github.com/Ron-warrior/web-kit) and
+[android-kit](https://github.com/Ron-warrior/android-kit). See [kits.md](kits.md)
+for the full index.
+
+To add os-kit to an app repository, see [docs/ADOPT.md](docs/ADOPT.md).
 
 ## What is in it
 

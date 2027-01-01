@@ -1,0 +1,59 @@
+name: Kit check
+
+on:
+  workflow_call:
+    inputs:
+      kit_commit:
+        description: '40-character os-kit commit to check out and test'
+        required: true
+        type: string
+      adopter_repo:
+        description: 'Adopter repository path, for example Ron-warrior/halcora'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  kit-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate inputs
+        env:
+          KIT_COMMIT: ${{ inputs.kit_commit }}
+          ADOPTER_REPO: ${{ inputs.adopter_repo }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ADOPTER_REPO" ]; then
+            echo "::error::adopter_repo input is required" >&2
+            exit 1
+          fi
+          if [[ ! "$KIT_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::kit_commit must be a 40-character lowercase hex commit: $KIT_COMMIT" >&2
+            exit 1
+          fi
+          echo "adopter repo: $ADOPTER_REPO"
+          echo "pinned os-kit commit: $KIT_COMMIT"
+
+      - name: Check out os-kit at pinned commit
+        uses: actions/checkout@v4
+        with:
+          repository: Ron-warrior/os-kit
+          ref: ${{ inputs.kit_commit }}
+          path: kit
+
+      - name: Verify pinned commit and run os-kit checks
+        env:
+          KIT_COMMIT: ${{ inputs.kit_commit }}
+        run: |
+          set -euo pipefail
+          cd kit
+          actual="$(git rev-parse HEAD)"
+          if [ "$actual" != "$KIT_COMMIT" ]; then
+            echo "::error::os-kit commit mismatch: expected $KIT_COMMIT, got $actual" >&2
+            exit 1
+          fi
+          echo "os-kit checked out at $actual"
+          bash tests/selftest.sh
+          python3 tests/test_qemu_boot.py
