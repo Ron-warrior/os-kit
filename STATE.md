@@ -30,10 +30,19 @@ ran under BIOS/TCG with `--no-kvm --mem 256`; both serial logs are
 
 ## Adoption
 
-- halcora: boot proofs already made with os-kit `bin/qemu-boot.py` (script
-  copied on 2026-12-30). Adoption through the kit repo is tracked in the
-  halcora repo README/STATE.
-- linux-7.3.5-kernel: not adopted yet in this kit state.
+Pinned revision for both projects: `13805b3f37ed79386331aeb994d9088fb5588adf`.
+
+- **halcora** (commit `7d699e1`, workflow `cf1975c`): `scripts/os-kit.sh`
+  wrapper; `iso/build.sh` checks each ISO with `iso-check.py --require-boot`
+  and writes `SHA256SUMS` with `release-sums.sh write`; `.github/workflows/iso.yml`
+  uses `release-sums.sh write` and `release-check.sh --require-boot`. Wrapper
+  tested with the local kit (ISO check, sums write, release check, tampered ISO
+  rejected) and with a fresh pinned fetch. No Arch/mkarchiso build was run
+  here; earlier boot proofs used `bin/qemu-boot.py`.
+- **linux-7.3.5-kernel** (commit `04adf48`): `merge/scripts/os-kit.sh` wrapper,
+  `merge/OS-KIT.md` and a root README boot/release section. Wrapper tested
+  locally (`bash -n`, release-sums write/verify, `qemu-boot.py --help`, fresh
+  pinned fetch into a cache). No kernel build or QEMU kernel boot was run.
 
 ## Bugs fixed in the kit
 

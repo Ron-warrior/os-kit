@@ -158,10 +158,15 @@ From the second round (2027-01-01):
 
 ## Status
 
-- halcora: adopted on 2026-12-30. Every halcora boot proof (full ISO on BIOS and
-  UEFI, lite ISO on BIOS, installer run, installed disk) was made with this
-  script.
-- Linux kernel repo: not adopted yet. Use it for the first QEMU boot test of a
-  built kernel.
+- halcora: adopted on 2026-12-30 and pinned at
+  `13805b3f37ed79386331aeb994d9088fb5588adf` in `scripts/os-kit.sh` on
+  2027-01-01. ISO checks, `SHA256SUMS` and release checks call
+  `bin/iso-check.py`, `bin/release-sums.sh` and `bin/release-check.sh`; every
+  boot proof (full ISO on BIOS and UEFI, lite ISO on BIOS, installer run,
+  installed disk) was made with this `bin/qemu-boot.py`.
+- linux-7.3.5-kernel: adopted on 2027-01-01, pinned at
+  `13805b3f37ed79386331aeb994d9088fb5588adf` in `merge/scripts/os-kit.sh` and
+  documented in `merge/OS-KIT.md` and the root README. No kernel boot proof has
+  been recorded there yet.
 - `tests/selftest.sh` passes here without QEMU. `tests/qemu_proof.sh` passes
   here with the locally unpacked QEMU; see `tests/proof/`.
