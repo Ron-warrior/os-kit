@@ -48,6 +48,11 @@ bin/qemu-boot.py --disk installed.qcow2 --uefi --serial installed.log --shot pro
 bin/qemu-boot.py --kernel arch/x86/boot/bzImage --initrd initramfs.cpio.gz \
     --append "console=ttyS0 rdinit=/init" --serial kernel.log --shot proof/kernel.png
 
+# arm64 kernel direct boot (virt machine, PL011 serial, no KVM/VGA)
+bin/qemu-boot.py --qemu qemu-system-aarch64 --machine virt --cpu cortex-a57 --no-kvm \
+    --kernel arch/arm64/boot/Image --initrd initramfs.cpio.gz \
+    --append "console=ttyAMA0 rdinit=/init" --serial arm64.log --expect BOOT_OK
+
 # a longer run driven by an actions file (wait / shot / key / type / hmp / note)
 bin/qemu-boot.py --iso out/halcora-full.iso --serial run.log --actions steps.txt
 
@@ -70,7 +75,9 @@ bash tests/qemu_proof.sh          # uses qemu-system-x86_64 from PATH, or QEMU_B
 
 `qemu-boot.py` options: `--iso FILE`, `--disk FILE` (qcow2 sniffed by magic,
 raw otherwise; `--disk-format auto|raw|qcow2`, `--disk-if virtio|ide|scsi|usb|floppy`),
-`--kernel FILE [--initrd FILE] [--append STRING]`, `--uefi` / `--ovmf CODE
+`--kernel FILE [--initrd FILE] [--append STRING]`, `--machine NAME` (`-M`),
+`--cpu MODEL`, `--vga auto|none|DEVICE` (default `auto`: `std` on x86,
+skipped on arm/aarch64), `--uefi` / `--ovmf CODE
 [--ovmf-vars VARS]`, `--mem MB` (default 4096), `--cpus N`, `--seconds N`,
 `--shot PNG`, `--serial LOG`, `--expect REGEX`, `--actions FILE`, `--no-kvm`,
 `--dry-run`, `--qemu PATH`, extra QEMU args after `--`.
@@ -86,9 +93,11 @@ hmp info status             send one raw QEMU monitor command
 note looked right           print a note into the run output
 ```
 
-Exit code: 0 on success, 1 when QEMU failed to start, exited early, a
-screenshot or serial log was not written, `--expect` did not match, or an
-action failed; 2 on a usage error.
+Exit code: 0 on success, 1 when QEMU failed to start, exited early without a
+matching `--expect`, a screenshot or serial log was not written, `--expect` did
+not match, or an action failed; 2 on a usage error. If QEMU exits early after
+printing the `--expect` marker (for example a kernel poweroff), the run still
+succeeds.
 
 Run it from a clone, or copy `bin/` into the project. It needs `python3` and
 `qemu-system-x86_64`; KVM is used when `/dev/kvm` exists (pass `--no-kvm` for
@@ -155,6 +164,10 @@ From the second round (2027-01-01):
 12. `--expect` gives a real boot proof (fail when the serial marker is
     missing); `--dry-run` checks the command without booting; input files are
     validated before QEMU is started.
+13. arm64 kernels could not boot cleanly: `-vga std` was always emitted, and
+    there was no `--machine`/`--cpu`; arm64 now skips `-vga std` by default and
+    takes `--machine` (`-M`) and `--cpu`. An early QEMU exit after the expected
+    serial marker now succeeds.
 
 ## Status
 

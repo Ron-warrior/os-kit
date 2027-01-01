@@ -6,6 +6,9 @@ One harness for the OS projects (halcora and the Linux kernel repo):
   qemu-boot.py --iso halcora-full.iso --shot boot.png --serial boot.log
   qemu-boot.py --disk installed.qcow2 --uefi --shot desktop.png
   qemu-boot.py --kernel arch/x86/boot/bzImage --initrd initrd.img --append "console=ttyS0" --serial klog.txt
+  qemu-boot.py --qemu qemu-system-aarch64 --machine virt --cpu cortex-a57 --no-kvm \
+      --kernel arch/arm64/boot/Image --initrd initramfs.cpio.gz \
+      --append "console=ttyAMA0 rdinit=/init" --serial klog.txt --expect BOOT_OK
   qemu-boot.py --iso halcora.iso --actions steps.txt
 
 An actions file drives a longer run, one step per line:
@@ -18,8 +21,9 @@ An actions file drives a longer run, one step per line:
   note looked right           print a note into the run output
 
 It starts QEMU with no window, waits, takes the screenshots, then quits QEMU
-and prints what it got. Exit code 1 when QEMU failed to start, exited early,
-a screenshot could not be written, or a serial log did not match --expect.
+and prints what it got. Exit code 1 when QEMU failed to start, exited early
+without a matching --expect, a screenshot could not be written, or a serial log
+did not match --expect.
 
 Use --dry-run to print the QEMU command line without starting QEMU.
 """
@@ -304,14 +308,33 @@ def run_actions(mon, actions_path, results):
     return good
 
 
+def is_arm_qemu(qemu):
+    """True for arm/aarch64 QEMU binaries, where x86 -vga std is wrong."""
+    name = os.path.basename(qemu).lower()
+    return "aarch64" in name or "arm" in name
+
+
 def build_command(a, tmpdir):
     """Build the QEMU argument list from parsed options (no QEMU start)."""
     cmd = [
         a.qemu, "-m", str(a.mem), "-smp", str(a.cpus),
-        "-display", "none", "-vga", "std", "-no-reboot",
+        "-display", "none",
     ]
+    vga = getattr(a, "vga", "auto") or "auto"
+    if vga == "auto":
+        if not is_arm_qemu(a.qemu):
+            cmd += ["-vga", "std"]
+    elif vga != "none":
+        cmd += ["-vga", vga]
+    cmd += ["-no-reboot"]
+    if getattr(a, "machine", None):
+        cmd += ["-M", a.machine]
     if not a.no_kvm and os.path.exists("/dev/kvm"):
-        cmd += ["-enable-kvm", "-cpu", "host"]
+        cmd += ["-enable-kvm"]
+        if not getattr(a, "cpu", None):
+            cmd += ["-cpu", "host"]
+    if getattr(a, "cpu", None):
+        cmd += ["-cpu", a.cpu]
 
     if a.iso:
         cmd += ["-cdrom", a.iso, "-boot", "d"]
@@ -405,9 +428,13 @@ def main():
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--iso", help="boot this ISO from a virtual CD drive")
     src.add_argument("--disk", help="boot this disk image (qcow2 or raw)")
-    src.add_argument("--kernel", help="boot this bzImage/kernel directly")
+    src.add_argument("--kernel", help="boot this kernel/bzImage/Image directly")
     ap.add_argument("--initrd", help="initrd for --kernel")
     ap.add_argument("--append", default="console=ttyS0", help="kernel command line for --kernel")
+    ap.add_argument("--machine", "-M", help="QEMU machine type (for example virt for arm64)")
+    ap.add_argument("--cpu", help="QEMU CPU model (for example cortex-a57 for arm64)")
+    ap.add_argument("--vga", default="auto",
+                    help="VGA device: auto (default; std on x86, skipped on arm/aarch64), or none/DEVICE")
     ap.add_argument("--uefi", action="store_true", help="boot with OVMF (UEFI) firmware")
     ap.add_argument("--ovmf", help="OVMF CODE firmware file, if not in a standard place")
     ap.add_argument("--ovmf-vars", help="OVMF VARS file to pair with --ovmf (found next to it by default)")
@@ -458,17 +485,25 @@ def main():
             print("QEMU failed to start: %s" % e)
             return 1
 
+        exited_early = False
         ok = True
         waited = 0
         while waited < a.seconds:
             if proc.poll() is not None:
-                ok = False
+                exited_early = True
                 break
             time.sleep(1)
             waited += 1
 
         results = []
-        if ok:
+        if exited_early:
+            matched = a.expect is not None and check_expect(a.serial, a.expect)
+            if matched and not a.actions and not a.shot:
+                print("QEMU exited early after the expected serial output")
+            else:
+                print("QEMU exited before the boot check finished")
+                ok = False
+        elif ok:
             try:
                 mon = Monitor(os.path.join(tmp, "monitor.sock"))
             except OSError as e:
@@ -495,10 +530,6 @@ def main():
                     except OSError:
                         pass
                     mon.close()
-        elif a.expect is not None:
-            print("QEMU exited before the boot check finished")
-            ok = False
-
         if proc.poll() is None:
             try:
                 proc.wait(timeout=15)

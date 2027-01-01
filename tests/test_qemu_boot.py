@@ -27,7 +27,8 @@ def ns(**kw):
         iso=None, disk=None, kernel=None, initrd=None, append="console=ttyS0",
         uefi=False, ovmf=None, ovmf_vars=None, serial=None, qemu_args=[],
         disk_if="virtio", disk_format="auto", shot=None, expect=None,
-        actions=None, seconds=5, dry_run=False,
+        actions=None, seconds=5, dry_run=False, machine=None, cpu=None,
+        vga="auto",
     )
     base.update(kw)
     return argparse.Namespace(**base)
@@ -178,6 +179,26 @@ with tempfile.TemporaryDirectory() as d:
     cmd = qb.build_command(ns(kernel=kernel, initrd=rootfs, append="console=ttyS0 rdinit=/init"), d)
     check("-kernel" in cmd and "-initrd" in cmd and any("rdinit=/init" in x for x in cmd), "kernel and initrd command")
     check("-cdrom" not in cmd and "-drive" not in cmd, "kernel mode has no disk")
+    check("-vga" in cmd and cmd[cmd.index("-vga") + 1] == "std", "x86 default keeps -vga std")
+
+    # arm64 direct kernel boot: machine and cpu flags, no x86 VGA device.
+    arm = qb.build_command(ns(
+        qemu="qemu-system-aarch64", kernel=kernel, initrd=rootfs,
+        append="console=ttyAMA0 rdinit=/init", serial=os.path.join(d, "arm.log"),
+        expect="MARKER", machine="virt", cpu="cortex-a57",
+    ), d)
+    check(arm[0] == "qemu-system-aarch64" and "-M" in arm and arm[arm.index("-M") + 1] == "virt",
+          "arm64 -machine maps to -M virt")
+    check("-cpu" in arm and arm[arm.index("-cpu") + 1] == "cortex-a57",
+          "arm64 --cpu passes -cpu cortex-a57")
+    check("-vga" not in arm, "arm64 auto VGA skips x86 std")
+    check("-enable-kvm" not in arm, "arm64 --no-kvm omits KVM")
+    check(any("console=ttyAMA0 rdinit=/init" in x for x in arm), "arm64 kernel append preserved")
+    explicit = qb.build_command(ns(iso=iso, vga="std"), d)
+    check("-vga" in explicit and explicit[explicit.index("-vga") + 1] == "std",
+          "explicit --vga std is kept")
+    none = qb.build_command(ns(iso=iso, vga="none"), d)
+    check("-vga" not in none, "--vga none omits the flag")
 
     serial = os.path.join(d, "a,b.log")
     cmd = qb.build_command(ns(iso=iso, serial=serial, qemu_args=["--", "-nic", "none"]), d)
@@ -230,6 +251,56 @@ with tempfile.TemporaryDirectory() as d:
     check(r.returncode == 2 and "unknown action" in r.stderr, "CLI bad actions exits 2")
     r = run("--iso", iso, "--mem", "0", "--dry-run")
     check(r.returncode == 2, "CLI non-positive mem exits 2")
+
+    # arm64 kernel dry-run through the real CLI parser.
+    rootfs = fresh_file(d, "initramfs.cpio.gz", b"x")
+    kernel = fresh_file(d, "Image", b"x")
+    r = run("--qemu", "qemu-system-aarch64", "--kernel", kernel,
+            "--initrd", rootfs,
+            "--append", "console=ttyAMA0 rdinit=/init",
+            "--serial", os.path.join(d, "klog.txt"), "--expect", "MARKER",
+            "--no-kvm", "--machine", "virt", "--cpu", "cortex-a57", "--dry-run")
+    check(r.returncode == 0 and "qemu-system-aarch64" in r.stdout,
+          "CLI arm64 kernel dry-run succeeds")
+    check("-M virt" in r.stdout and "-cpu cortex-a57" in r.stdout,
+          "CLI arm64 passes -M virt and -cpu cortex-a57")
+    check("-vga" not in r.stdout and "-enable-kvm" not in r.stdout,
+          "CLI arm64 dry-run skips -vga std and KVM")
+    check("-kernel" in r.stdout and "-initrd" in r.stdout and "rdinit=/init" in r.stdout,
+          "CLI arm64 kernel args present")
+
+    # Early QEMU exit after printing the expected marker is a success.
+    fake = os.path.join(d, "fake-qemu.py")
+    with open(fake, "w") as f:
+        f.write("""#!/usr/bin/env python3
+import sys
+args = sys.argv[1:]
+marker = args[args.index('--fake-marker') + 1] if '--fake-marker' in args else ''
+for i, a in enumerate(args):
+    if a == '-serial' and i + 1 < len(args) and args[i + 1].startswith('file:'):
+        path = args[i + 1][5:].replace(',,', ',')
+        with open(path, 'w') as out:
+            out.write(marker + '\\n')
+""")
+    os.chmod(fake, stat.S_IRWXU)
+    klog = os.path.join(d, "early.log")
+    r = run("--qemu", fake, "--kernel", kernel, "--initrd", rootfs,
+            "--append", "console=ttyAMA0", "--serial", klog,
+            "--expect", "OSKIT_KERNEL_BOOT_OK", "--seconds", "5", "--no-kvm",
+            "--", "--fake-marker", "OSKIT_KERNEL_BOOT_OK")
+    check(r.returncode == 0 and "serial expectation matched: OSKIT_KERNEL_BOOT_OK" in r.stdout,
+          "early exit after expected serial marker succeeds")
+    check("QEMU exited early after the expected serial output" in r.stdout,
+          "early exit success prints the matched marker message")
+
+    # Early exit without the marker still fails.
+    r = run("--qemu", fake, "--kernel", kernel, "--initrd", rootfs,
+            "--append", "console=ttyAMA0", "--serial", klog,
+            "--expect", "OSKIT_KERNEL_BOOT_OK", "--seconds", "5", "--no-kvm",
+            "--", "--fake-marker", "SOMETHING_ELSE")
+    check(r.returncode == 1, "early exit without expected marker fails")
+    check("QEMU exited before the boot check finished" in r.stdout and "serial expectation not found" in r.stdout,
+          "early exit failure reports missing marker")
 
 if failures:
     print("%d qemu-boot test(s) failed" % failures)
