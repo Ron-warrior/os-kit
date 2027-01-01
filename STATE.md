@@ -1,6 +1,6 @@
 # os-kit state
 
-Date: 2027-01-01 (round 4)
+Updated: 2027-01-01 (round 5)
 
 ## What it does
 
@@ -137,3 +137,30 @@ the final head; its run ID and conclusion are recorded in the final report.
   All four legs passed (`HALCORA_LIVE_READY` serial marker + desktop
   screenshot; artifacts `halcora-<tier>-<firmware>-live-proof`); install-proof
   and prealpha release also succeeded.
+
+## Round 5 (2027-01-01)
+
+- `README.md` Used by line (real repositories):
+  `Used by: halcora, linux-7.3.5-kernel.`
+- Documentation-only kit update (`Used by` line and this STATE record); os-kit
+  tooling is unchanged from Round 4. Round 4 history above is kept intact.
+- Related Round 5 cleanup: Halcora's `prealpha` release body (release id
+  `450410883`) was updated at `2027-01-01T18:43:50Z`; the 3320-byte body
+  matches `work/push/round5/cleanup/halcora-prealpha-body.md` byte-for-byte
+  and describes the current install-proof/live-proof coverage (first line
+  `Built from 23caaba2566263cd944735169076d37c9a1c3fa9.` preserved; assets
+  unchanged). The `iso.yml` template update landed at commit
+  `69af3e3eaba467844174e78725a6a1d4d6de32de`; its push triggered ISO run
+  `53183395727`, which completed **cancelled** before any build or release
+  update (assets unchanged: full ISO 1,992,196,096; lite ISO 1,549,041,664;
+  Halcora.exe 65,877,912; SHA256SUMS 202 bytes). The Check run on that commit
+  `53183395797` completed **success**. The remote `iso.yml` matches the local
+  updated copy byte-for-byte (SHA-256
+  `d55922e7a2f40b1d573270214b0b41402fbb93452c614c7b8e490bab0c126210`).
+- Round 5 actions and evidence:
+  - README `Used by` update landed at commit: `72339384927ae5e4c670b8b17c5a907cd1f4c00e`.
+  - Kit revision before this STATE commit: `72339384927ae5e4c670b8b17c5a907cd1f4c00e`.
+  - Final kit revision recorded here (head before this STATE commit): `72339384927ae5e4c670b8b17c5a907cd1f4c00e`.
+  - Real CI run ID observed on the final head: `53189690121`
+    (conclusion: `completed/success`).
+  - Local checks observed: `bash tests/selftest.sh` passed (7 check groups); `python3 tests/test_qemu_boot.py` passed with 83 `ok:` checks; `python3 tests/test_qemu_install.py` passed with 51 `ok:` checks; all exit 0.
