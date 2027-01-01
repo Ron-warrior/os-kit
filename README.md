@@ -47,7 +47,7 @@ one set of tools so the second project does not write it again.
 ```sh
 # 1. Get os-kit at the current revision.
 git clone https://github.com/Ron-warrior/os-kit
-git -C os-kit checkout 007488e4aed34e2a62a9e837ba2fce18d3488a8b
+git -C os-kit checkout 452a2cd53f703cb81e698cb9960cc47063ae8575
 
 # 2. Boot an ISO in QEMU and prove the serial marker and screenshot.
 python3 os-kit/bin/qemu-boot.py --iso out/your.iso \
@@ -219,7 +219,7 @@ From the second round (2027-01-01):
 ## Status
 
 - halcora: adopted on 2026-12-30 and pinned at
-  `007488e4aed34e2a62a9e837ba2fce18d3488a8b` in `scripts/os-kit.sh` on
+  `452a2cd53f703cb81e698cb9960cc47063ae8575` in `scripts/os-kit.sh` on
   2027-01-01. ISO checks, `SHA256SUMS` and release checks call
   `bin/iso-check.py`, `bin/release-sums.sh` and `bin/release-check.sh`; every
   boot proof (full ISO on BIOS and UEFI, lite ISO on BIOS, installer run,
