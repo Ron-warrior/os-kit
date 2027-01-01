@@ -1,6 +1,6 @@
 # os-kit state
 
-Updated: 2027-01-01 (round 5)
+Updated: 2027-01-01 (round 6)
 
 ## What it does
 
@@ -86,10 +86,10 @@ leaks, validation/--expect/--dry-run, and arm64 direct kernel boot.
 
 ## Final STATE status
 
-This STATE update records the round-3 revision and evidence on top of os-kit
-code rev `007488e4aed34e2a62a9e837ba2fce18d3488a8b` (local `9fa94f0`). It is
-pushed through the GitHub integration, which triggers a fresh push CI run on
-the final head; its run ID and conclusion are recorded in the final report.
+This historical Round 3 record is on top of os-kit code rev
+`007488e4aed34e2a62a9e837ba2fce18d3488a8b` (local `9fa94f0`). Later Round 4,
+Round 5 and Round 6 entries below record the newer kit heads and their observed
+GitHub Actions run IDs and results.
 
 ## Round 4 (2027-01-01)
 
@@ -121,10 +121,10 @@ the final head; its run ID and conclusion are recorded in the final report.
 - Final Round 4 kit revision before this STATE commit:
   `4bc3820a7d4af7da0fb6274ace4c52e9af9f062d` (includes code commit
   `452a2cd53f703cb81e698cb9960cc47063ae8575` and the README pin update).
-  This STATE update is pushed through the GitHub integration on top of that
-  revision. Because the STATE commit changes the head and the CI run cannot
-  name its own commit, the final STATE head SHA and the CI run ID/conclusion
-  on that head are recorded in the Round 4 report rather than in this file.
+  This STATE update was pushed through the GitHub integration on top of that
+  revision. No separate run ID for that historical Round 4 STATE head is
+  recorded here; the Round 5 and Round 6 entries below record newer heads and
+  their observed runs.
 
 ## Adoption (Round 4)
 
@@ -145,11 +145,11 @@ the final head; its run ID and conclusion are recorded in the final report.
 - Documentation-only kit update (`Used by` line and this STATE record); os-kit
   tooling is unchanged from Round 4. Round 4 history above is kept intact.
 - Related Round 5 cleanup: Halcora's `prealpha` release body (release id
-  `450410883`) was updated at `2027-01-01T18:43:50Z`; the 3320-byte body
-  matches `work/push/round5/cleanup/halcora-prealpha-body.md` byte-for-byte
-  and describes the current install-proof/live-proof coverage (first line
-  `Built from 23caaba2566263cd944735169076d37c9a1c3fa9.` preserved; assets
-  unchanged). The `iso.yml` template update landed at commit
+  `450410883`) was updated at `2027-01-01T22:28:30Z` with the short factual body at
+  `work/push/round5/cleanup/halcora-prealpha-body.md` (1,222 bytes, 184 words);
+  it names commit `23caaba2566263cd944735169076d37c9a1c3fa9` and boot-proof CI
+  run `53169248269`, and release assets were unchanged. The `iso.yml` template
+  update landed at commit
   `69af3e3eaba467844174e78725a6a1d4d6de32de`; its push triggered ISO run
   `53183395727`, which completed **cancelled** before any build or release
   update (assets unchanged: full ISO 1,992,196,096; lite ISO 1,549,041,664;
@@ -163,4 +163,22 @@ the final head; its run ID and conclusion are recorded in the final report.
   - Final kit revision recorded here (head before this STATE commit): `72339384927ae5e4c670b8b17c5a907cd1f4c00e`.
   - Real CI run ID observed on the final head: `53189690121`
     (conclusion: `completed/success`).
+  - Round 5 STATE commit: `dc43d0435e56099d27173f65c0a78e9e44e023ea`; push CI run
+    `53197032091` (conclusion: `completed/success`).
   - Local checks observed: `bash tests/selftest.sh` passed (7 check groups); `python3 tests/test_qemu_boot.py` passed with 83 `ok:` checks; `python3 tests/test_qemu_install.py` passed with 51 `ok:` checks; all exit 0.
+
+## Round 6 (2027-01-01)
+
+- `README.md` Used by line now names the real adopters with the commit each
+  adopted:
+  `Used by: halcora at 452a2cd53f703cb81e698cb9960cc47063ae8575, linux-7.3.5-kernel at 13805b3f37ed79386331aeb994d9088fb5588adf.`
+  README commit: `1629fd9c44fcbab5d5a2a51a889170c3509b09e0` (parent
+  `dc43d0435e56099d27173f65c0a78e9e44e023ea`); push CI run `53207324161`
+  (conclusion: `completed/success`).
+- `ci.yml` commit `b3f5a974a3fda101ceac33e7cca80ad20192419b` added the `head`
+  job, which checks out the repository and reports
+  `kit head commit: $(git rev-parse HEAD)` alongside the existing `selftest`
+  and `qemu-proof` jobs. Final kit head recorded here:
+  `b3f5a974a3fda101ceac33e7cca80ad20192419b`; push CI run `53207738547`
+  (conclusion: `completed/success`; jobs `selftest`, `head` and `qemu-proof`
+  all success).
