@@ -10,6 +10,7 @@ One harness for the OS projects (halcora and the Linux kernel repo):
       --kernel arch/arm64/boot/Image --initrd initramfs.cpio.gz \
       --append "console=ttyAMA0 rdinit=/init" --serial klog.txt --expect BOOT_OK
   qemu-boot.py --iso halcora.iso --actions steps.txt
+  qemu-boot.py --disk installed.qcow2 --serial boot.log --expect "login:" --expect-early --seconds 300
 
 An actions file drives a longer run, one step per line:
 
@@ -21,9 +22,11 @@ An actions file drives a longer run, one step per line:
   note looked right           print a note into the run output
 
 It starts QEMU with no window, waits, takes the screenshots, then quits QEMU
-and prints what it got. Exit code 1 when QEMU failed to start, exited early
-without a matching --expect, a screenshot could not be written, or a serial log
-did not match --expect.
+and prints what it got. `--expect-early` stops the wait as soon as `--expect`
+matches the serial log instead of waiting the full `--seconds`; the normal
+screenshot, actions and expect checks still run while QEMU is running. Exit
+code 1 when QEMU failed to start, exited early without a matching --expect, a
+screenshot could not be written, or a serial log did not match --expect.
 
 Use --dry-run to print the QEMU command line without starting QEMU.
 """
@@ -398,6 +401,8 @@ def validate_args(a, ap):
             re.compile(a.expect)
         except re.error as e:
             ap.error("bad --expect pattern: %s" % e)
+    if a.expect_early and a.expect is None:
+        ap.error("--expect-early needs --expect")
     if a.seconds <= 0:
         ap.error("--seconds must be at least 1")
     if a.mem <= 0 or a.cpus <= 0:
@@ -407,6 +412,16 @@ def validate_args(a, ap):
             parse_actions(a.actions)
         except (OSError, ValueError) as e:
             ap.error("actions file error: %s" % e)
+
+
+def serial_matched(path, pattern):
+    """Quiet check used while waiting with --expect-early."""
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return False
+    return re.search(pattern, text) is not None
 
 
 def check_expect(path, pattern):
@@ -445,6 +460,8 @@ def main():
     ap.add_argument("--shot", help="save a PNG screenshot here")
     ap.add_argument("--serial", help="save the serial/console log here")
     ap.add_argument("--expect", help="regex that must match the serial log; fails the run otherwise")
+    ap.add_argument("--expect-early", action="store_true",
+                    help="stop waiting as soon as --expect matches the serial log")
     ap.add_argument("--actions", help="actions file to drive a longer run (see the module docstring)")
     ap.add_argument("--disk-if", default="virtio", choices=["virtio", "ide", "scsi", "usb", "floppy"],
                     help="bus for --disk (default virtio; ide boots plain BIOS boot sectors reliably)")
@@ -486,6 +503,7 @@ def main():
             return 1
 
         exited_early = False
+        matched_early = False
         ok = True
         waited = 0
         while waited < a.seconds:
@@ -494,14 +512,28 @@ def main():
                 break
             time.sleep(1)
             waited += 1
+            if proc.poll() is not None:
+                exited_early = True
+                break
+            if a.expect_early and serial_matched(a.serial, a.expect):
+                matched_early = True
+                break
 
         results = []
+        if matched_early:
+            print("serial expectation matched early after %d s" % waited)
         if exited_early:
             matched = a.expect is not None and check_expect(a.serial, a.expect)
             if matched and not a.actions and not a.shot:
                 print("QEMU exited early after the expected serial output")
             else:
                 print("QEMU exited before the boot check finished")
+                ok = False
+        elif ok and matched_early and not a.actions and not a.shot:
+            # No monitor work is needed. The guest may still be running or may
+            # already be powering off after printing the marker, so do not race
+            # it with a monitor connection.
+            if a.expect is not None and not check_expect(a.serial, a.expect):
                 ok = False
         elif ok:
             try:
@@ -531,14 +563,27 @@ def main():
                         pass
                     mon.close()
         if proc.poll() is None:
-            try:
-                proc.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+            if matched_early:
+                # A marker-only early stop does not need a graceful guest
+                # shutdown; the boot proof is already complete.
+                proc.terminate()
                 try:
                     proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
-                    pass
+                    proc.kill()
+                    try:
+                        proc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        pass
+            else:
+                try:
+                    proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    try:
+                        proc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        pass
         log.close()
         log = None
 

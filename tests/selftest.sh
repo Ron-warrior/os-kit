@@ -6,8 +6,9 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-python3 -m py_compile "$ROOT/bin/qemu-boot.py" "$ROOT/bin/iso-check.py"
+python3 -m py_compile "$ROOT/bin/qemu-boot.py" "$ROOT/bin/iso-check.py" "$ROOT/bin/qemu-install.py"
 python3 "$ROOT/tests/test_qemu_boot.py" >/dev/null
+python3 "$ROOT/tests/test_qemu_install.py" >/dev/null
 python3 "$ROOT/tests/test_iso_check.py" >/dev/null
 for f in "$ROOT"/bin/*.sh "$ROOT"/tests/*.sh; do bash -n "$f"; done
 echo "syntax and unit tests ok"

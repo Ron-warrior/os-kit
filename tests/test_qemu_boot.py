@@ -28,7 +28,7 @@ def ns(**kw):
         uefi=False, ovmf=None, ovmf_vars=None, serial=None, qemu_args=[],
         disk_if="virtio", disk_format="auto", shot=None, expect=None,
         actions=None, seconds=5, dry_run=False, machine=None, cpu=None,
-        vga="auto",
+        vga="auto", expect_early=False,
     )
     base.update(kw)
     return argparse.Namespace(**base)
@@ -153,6 +153,10 @@ with tempfile.TemporaryDirectory() as d:
     check(qb.check_expect(log, "OSKIT_QEMU_BOOT_OK") is True, "expect matches serial log")
     check(qb.check_expect(log, "NEVER_THERE") is False, "expect fails on missing text")
     check(qb.check_expect(os.path.join(d, "nope.log"), "x") is False, "expect fails on missing log")
+    check(qb.serial_matched(log, "OSKIT_QEMU_BOOT_OK") is True, "serial_matched finds marker")
+    check(qb.serial_matched(log, "NEVER_THERE") is False, "serial_matched rejects missing marker")
+    check(qb.serial_matched(os.path.join(d, "nope.log"), "x") is False,
+          "serial_matched handles missing log")
 
 # --- build_command ---------------------------------------------------------
 with tempfile.TemporaryDirectory() as d:
@@ -242,6 +246,9 @@ with tempfile.TemporaryDirectory() as d:
     check(r.returncode == 2, "CLI bad initrd exits 2")
     r = run("--iso", iso, "--expect", "X", "--dry-run")
     check(r.returncode == 2 and "--expect needs --serial" in r.stderr, "CLI expect without serial exits 2")
+    r = run("--iso", iso, "--expect-early", "--dry-run")
+    check(r.returncode == 2 and "--expect-early needs --expect" in r.stderr,
+          "CLI expect-early without expect exits 2")
     r = run("--iso", iso, "--expect", "[bad", "--serial", os.path.join(d, "s.log"), "--dry-run")
     check(r.returncode == 2 and "bad --expect pattern" in r.stderr, "CLI bad regex exits 2")
     steps = os.path.join(d, "steps.txt")
@@ -301,6 +308,27 @@ for i, a in enumerate(args):
     check(r.returncode == 1, "early exit without expected marker fails")
     check("QEMU exited before the boot check finished" in r.stdout and "serial expectation not found" in r.stdout,
           "early exit failure reports missing marker")
+
+    # The guest keeps running after writing the marker (powering off later):
+    # --expect-early must succeed without racing a monitor connection.
+    fake_live = os.path.join(d, "fake-live-qemu.py")
+    with open(fake_live, "w") as f:
+        f.write("""#!/usr/bin/env python3
+import sys, time
+args = sys.argv[1:]
+for i, a in enumerate(args):
+    if a == '-serial' and i + 1 < len(args) and args[i + 1].startswith('file:'):
+        path = args[i + 1][5:].replace(',,', ',')
+        with open(path, 'w') as out:
+            out.write('LIVE_MARKER\\n')
+time.sleep(60)
+""")
+    os.chmod(fake_live, stat.S_IRWXU)
+    r = run("--qemu", fake_live, "--disk", fresh_file(d, "live.qcow2", b"QFI\xfb" + b"\x00" * 64),
+            "--serial", os.path.join(d, "live.log"), "--expect", "LIVE_MARKER",
+            "--expect-early", "--seconds", "10", "--no-kvm")
+    check(r.returncode == 0 and "serial expectation matched: LIVE_MARKER" in r.stdout,
+          "early stop succeeds while the guest is still running")
 
 if failures:
     print("%d qemu-boot test(s) failed" % failures)

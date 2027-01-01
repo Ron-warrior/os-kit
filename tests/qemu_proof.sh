@@ -34,8 +34,9 @@ printf 'note proof run\nwait 1\nhmp info status\n' > "$tmp/steps.txt"
 
 echo "== ISO boot (El Torito, BIOS, TCG) =="
 python3 "$ROOT/bin/qemu-boot.py" --qemu "$QEMU_BIN" --iso "$tmp/test.iso" \
-    --mem 256 --no-kvm --seconds 3 --serial "$tmp/iso-serial.log" \
-    --shot "$tmp/iso-shot.png" --actions "$tmp/steps.txt" --expect OSKIT_QEMU_BOOT_OK
+    --mem 256 --no-kvm --seconds 30 --serial "$tmp/iso-serial.log" \
+    --shot "$tmp/iso-shot.png" --actions "$tmp/steps.txt" \
+    --expect OSKIT_QEMU_BOOT_OK --expect-early
 grep -q OSKIT_QEMU_BOOT_OK "$tmp/iso-serial.log"
 python3 - "$tmp/iso-shot.png" <<'PY'
 import sys
@@ -49,8 +50,8 @@ PY
 echo "== raw disk boot (BIOS boot sector, IDE, TCG) =="
 python3 "$ROOT/tests/make_test_boot.py" "$tmp/test.img" >/dev/null
 python3 "$ROOT/bin/qemu-boot.py" --qemu "$QEMU_BIN" --disk "$tmp/test.img" --disk-if ide \
-    --mem 256 --no-kvm --seconds 3 --serial "$tmp/disk-serial.log" \
-    --shot "$tmp/disk-shot.png" --expect OSKIT_QEMU_BOOT_OK
+    --mem 256 --no-kvm --seconds 30 --serial "$tmp/disk-serial.log" \
+    --shot "$tmp/disk-shot.png" --expect OSKIT_QEMU_BOOT_OK --expect-early
 grep -q OSKIT_QEMU_BOOT_OK "$tmp/disk-serial.log"
 python3 - "$tmp/disk-shot.png" <<'PY'
 import sys

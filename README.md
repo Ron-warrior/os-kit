@@ -13,6 +13,14 @@ one set of tools so the second project does not write it again.
   An actions file can wait, screenshot, press keys, type text and send monitor
   commands, so a whole install or first-run flow runs without a pair of hands.
   `--dry-run` prints the QEMU command line without starting QEMU.
+- `bin/qemu-install.py` - unattended install proof. It reads the installer
+  kernel and initrd out of an ISO, creates the target qcow2 disk, boots the
+  installer kernel with both the ISO (as a CD drive) and the target disk
+  attached, waits for an install marker on the serial log, then boots the new
+  disk alone and waits for a login marker. `--install-fail-expect REGEX` stops
+  a failed install early instead of waiting for the timeout. `--dry-run`
+  prints both QEMU commands. Logs stay in `--log-dir` on failure and the
+  serial tail is printed to the job output.
 - `bin/iso-check.py` - check an ISO 9660 image without mounting or booting it:
   volume descriptors, volume label, declared size (finds cut-off downloads),
   El Torito boot record and boot catalog checksum, bootable entry, top-level
@@ -59,6 +67,12 @@ bin/qemu-boot.py --iso out/halcora-full.iso --serial run.log --actions steps.txt
 # print the QEMU command without booting
 bin/qemu-boot.py --iso out/halcora-full.iso --dry-run --no-kvm --mem 2048
 
+# unattended install into a qcow2 disk, then boot that disk to login
+bin/qemu-install.py --iso halcora-full.iso --disk installed.qcow2 \
+    --install-append "archisobasedir=halcora archisolabel=HALCORA_202601 halcora.autoinstall=1 console=ttyS0" \
+    --install-expect HALCORA_INSTALL_OK --install-fail-expect HALCORA_INSTALL_FAILED \
+    --login-expect HALCORA_INSTALLED_LOGIN_READY --log-dir proof/full
+
 # check one ISO, then a whole release folder
 bin/iso-check.py halcora-full.iso --require-boot --expect-label Halcora --has boot/vmlinuz --list
 bin/iso-check.py halcora-full.iso --json
@@ -79,8 +93,8 @@ raw otherwise; `--disk-format auto|raw|qcow2`, `--disk-if virtio|ide|scsi|usb|fl
 `--cpu MODEL`, `--vga auto|none|DEVICE` (default `auto`: `std` on x86,
 skipped on arm/aarch64), `--uefi` / `--ovmf CODE
 [--ovmf-vars VARS]`, `--mem MB` (default 4096), `--cpus N`, `--seconds N`,
-`--shot PNG`, `--serial LOG`, `--expect REGEX`, `--actions FILE`, `--no-kvm`,
-`--dry-run`, `--qemu PATH`, extra QEMU args after `--`.
+`--shot PNG`, `--serial LOG`, `--expect REGEX`, `--expect-early`, `--actions FILE`,
+`--no-kvm`, `--dry-run`, `--qemu PATH`, extra QEMU args after `--`.
 
 Actions file, one step per line:
 
@@ -168,6 +182,10 @@ From the second round (2027-01-01):
     there was no `--machine`/`--cpu`; arm64 now skips `-vga std` by default and
     takes `--machine` (`-M`) and `--cpu`. An early QEMU exit after the expected
     serial marker now succeeds.
+14. Round 3 added `--expect-early` so a serial marker stops the wait before
+    `--seconds` expires, and `bin/qemu-install.py` for the two-phase install +
+    disk-boot proof. A marker-only early stop no longer races a monitor
+    connection when the guest starts powering off right after the marker.
 
 ## Status
 
