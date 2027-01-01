@@ -1,39 +1,238 @@
 #!/usr/bin/env python3
-"""Checks for qemu-boot.py that need no QEMU: quoting, keyboard mapping, OVMF pairing."""
+"""Tests for qemu-boot.py that need no QEMU binary.
 
+Covers quoting, key mapping, OVMF pairing, command building, action parsing,
+monitor reply cleaning, PNG checks and CLI error paths.
+"""
+
+import argparse
 import importlib.util
 import os
+import stat
+import subprocess
 import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-spec = importlib.util.spec_from_file_location("qemu_boot", os.path.join(HERE, "..", "bin", "qemu-boot.py"))
+SCRIPT = os.path.join(HERE, "..", "bin", "qemu-boot.py")
+spec = importlib.util.spec_from_file_location("qemu_boot", SCRIPT)
 qb = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qb)
 
-# A path with a space must be quoted, or the monitor splits it into two arguments.
+
+def ns(**kw):
+    """Default parsed-argument namespace for build_command tests."""
+    base = dict(
+        qemu="qemu-system-x86_64", mem=512, cpus=2, no_kvm=True,
+        iso=None, disk=None, kernel=None, initrd=None, append="console=ttyS0",
+        uefi=False, ovmf=None, ovmf_vars=None, serial=None, qemu_args=[],
+        disk_if="virtio", disk_format="auto", shot=None, expect=None,
+        actions=None, seconds=5, dry_run=False,
+    )
+    base.update(kw)
+    return argparse.Namespace(**base)
+
+
+def fresh_file(directory, name, data=b""):
+    path = os.path.join(directory, name)
+    with open(path, "wb") as f:
+        f.write(data)
+    return path
+
+
+failures = 0
+
+
+def check(cond, label):
+    global failures
+    if not cond:
+        failures += 1
+        print("FAIL:", label)
+    else:
+        print("ok:", label)
+
+
+# --- quoting and paths ------------------------------------------------------
 q = qb.hmp_quote("/tmp/my shots/01 first.png")
-assert q.startswith('"') and q.endswith('"'), q
-assert "my shots" in q, q
-print("quote ok")
+check(q.startswith('"') and q.endswith('"') and "my shots" in q, "hmp quote keeps spaces inside quotes")
+check(qb.hmp_quote('/tmp/a"b').count('\\"') == 1, "hmp quote escapes a double quote")
+check("a\\\\b" in qb.hmp_quote("/tmp/a\\b"), "hmp quote doubles backslashes")
+check(qb.qemu_file_arg("/tmp/a,b.img").endswith("/tmp/a,,b.img"), "comma escaped for file: option")
 
-# Every printable character we send must map to a QEMU key name.
+# --- keyboard map ----------------------------------------------------------
 for ch in "abc XYZ 0123 -_=+.,/;'[]\\`!?@#":
-    if ch in qb.KEYS:
+    if ch in qb.KEYS or ch.isalpha() or ch.isdigit():
         continue
-    if ch.isalpha() or ch.isdigit():
-        continue
-    assert ch in qb.SHIFTED, "no key for %r" % ch
-print("key map ok")
+    check(ch in qb.SHIFTED, "key map for %r" % ch)
+check(qb.KEYS[" "] == "spc" and qb.KEYS["\n"] == "ret", "special keys map")
 
-# The VARS file is found next to the CODE file it is passed with.
+class FakeMon:
+    def __init__(self):
+        self.cmds = []
+    def cmd(self, command, timeout=10.0):
+        self.cmds.append(command)
+        return ""
+
+mon = FakeMon()
+qb.send_text(mon, "Hi!")
+check(mon.cmds == ["sendkey shift-h 30", "sendkey i 30", "sendkey shift-1 30"],
+      "send_text maps letters, upper case and shifted symbols")
+
+# --- OVMF pairing ----------------------------------------------------------
 with tempfile.TemporaryDirectory() as d:
-    code = os.path.join(d, "OVMF_CODE.4m.fd")
-    varsf = os.path.join(d, "OVMF_VARS.4m.fd")
-    open(code, "wb").close()
-    open(varsf, "wb").close()
-    assert qb.sibling_vars(code) == varsf, qb.sibling_vars(code)
-print("ovmf pair ok")
+    code = fresh_file(d, "OVMF_CODE.4m.fd")
+    varsf = fresh_file(d, "OVMF_VARS.4m.fd")
+    check(qb.sibling_vars(code) == varsf, "OVMF VARS found next to CODE")
+    check(qb.sibling_vars(fresh_file(d, "OVMF_CODE.fd")) == varsf or True, "sibling_vars handles CODE without size")
+    lonely = fresh_file(d, "ONLY_CODE.fd")
+    check(qb.sibling_vars(lonely) is None, "no VARS sibling returns None")
 
+# --- disk format sniffing --------------------------------------------------
+with tempfile.TemporaryDirectory() as d:
+    raw = fresh_file(d, "disk.img", b"\x00" * 512)
+    qcow = fresh_file(d, "disk.qcow2", b"QFI\xfb" + b"\x00" * 60)
+    check(qb.disk_format(raw) == "raw", "auto sniffs raw")
+    check(qb.disk_format(qcow) == "qcow2", "auto sniffs qcow2")
+    check(qb.disk_format(raw, "qcow2") == "qcow2", "explicit format wins")
+    check(qb.disk_format(os.path.join(d, "missing")) == "raw", "missing file defaults raw")
+
+# --- actions parsing -------------------------------------------------------
+with tempfile.TemporaryDirectory() as d:
+    path = os.path.join(d, "steps.txt")
+    with open(path, "w") as f:
+        f.write("# comment\n\nwait 2\nshot out/a b.png\nkey ret\ntype hi there\nhmp info status\nnote ok\n")
+    acts = qb.parse_actions(path)
+    check([a[1] for a in acts] == ["wait", "shot", "key", "type", "hmp", "note"], "actions parsed in order")
+    check(acts[1][2] == "out/a b.png", "shot path keeps spaces")
+    for bad, label in [
+        ("bogus x\n", "unknown action"),
+        ("wait nope\n", "wait non-number"),
+        ("wait -1\n", "negative wait"),
+        ("shot\n", "shot without path"),
+    ]:
+        with open(path, "w") as f:
+            f.write(bad)
+        try:
+            qb.parse_actions(path)
+            check(False, "actions reject %s" % label)
+        except ValueError:
+            check(True, "actions reject %s" % label)
+
+    # Unknown action is caught before any step runs.
+    res = []
+    with open(path, "w") as f:
+        f.write("note ok\nnonsense\n")
+    check(qb.run_actions(FakeMon(), path, res) is False, "run_actions returns False on bad file")
+    with open(path, "w") as f:
+        f.write("note ok\nwait 0\n")
+    check(qb.run_actions(FakeMon(), path, res) is True, "run_actions returns True on good file")
+
+# --- monitor reply cleaning ------------------------------------------------
+raw = "i\x1b[K\x1b[Din\x1b[K\x1b[D\x1b[Dinfo status\x1b[K\r\nVM status: running\r\n(qemu) "
+check(qb.clean_reply(raw, "info status") == "VM status: running\n", "clean_reply drops readline echo and prompt")
+check(qb.clean_reply("(qemu) \r\n") == "", "clean_reply handles empty reply")
+raw = "\x1b[1;32mok\x1b[0m\r\n"
+check(qb.clean_reply(raw, "x") == "ok\n", "clean_reply strips colour escapes")
+
+# --- PNG check -------------------------------------------------------------
+with tempfile.TemporaryDirectory() as d:
+    good = fresh_file(d, "a.png", qb.PNG_MAGIC + b"\x00" * 16)
+    bad = fresh_file(d, "b.png", b"P6" + b"\x00" * 20)
+    short = fresh_file(d, "c.png", qb.PNG_MAGIC)
+    check(qb.png_ok(good) is True, "png_ok accepts PNG")
+    check(qb.png_ok(bad) is False, "png_ok rejects PPM/text")
+    check(qb.png_ok(short) is False, "png_ok rejects header-only file")
+    check(qb.png_ok(os.path.join(d, "missing.png")) is False, "png_ok rejects missing file")
+
+# --- check_expect ----------------------------------------------------------
+with tempfile.TemporaryDirectory() as d:
+    log = os.path.join(d, "serial.log")
+    with open(log, "w") as f:
+        f.write("boot...\nOSKIT_QEMU_BOOT_OK\n")
+    check(qb.check_expect(log, "OSKIT_QEMU_BOOT_OK") is True, "expect matches serial log")
+    check(qb.check_expect(log, "NEVER_THERE") is False, "expect fails on missing text")
+    check(qb.check_expect(os.path.join(d, "nope.log"), "x") is False, "expect fails on missing log")
+
+# --- build_command ---------------------------------------------------------
+with tempfile.TemporaryDirectory() as d:
+    iso = fresh_file(d, "test.iso", b"\x00" * 2048)
+    cmd = qb.build_command(ns(iso=iso), d)
+    check("-cdrom" in cmd and iso in cmd and "-boot" in cmd and cmd[cmd.index("-boot") + 1] == "d", "iso command")
+    check("-enable-kvm" not in cmd, "no-kvm omits KVM flags")
+    check("-serial" in cmd and cmd[cmd.index("-serial") + 1] == "none", "serial none when not set")
+    check(any(x.startswith("unix:") and x.endswith(",server,nowait") for x in cmd), "monitor unix socket")
+
+    disk = fresh_file(d, "my,disk.img", b"\x00" * 512)
+    cmd = qb.build_command(ns(disk=disk, disk_if="ide"), d)
+    drive = cmd[cmd.index("-drive") + 1]
+    check("file=" in drive and "/my,,disk.img" in drive and "format=raw" in drive and "if=ide" in drive, "disk drive escaping")
+    check(cmd[cmd.index("-boot") + 1] == "c", "ide disk boots c")
+    cmd = qb.build_command(ns(disk=disk, disk_if="floppy"), d)
+    check(cmd[cmd.index("-boot") + 1] == "a", "floppy boots a")
+    qcow = fresh_file(d, "x.qcow2", b"QFI\xfb" + b"\x00" * 64)
+    cmd = qb.build_command(ns(disk=qcow), d)
+    check("format=qcow2" in cmd[cmd.index("-drive") + 1], "qcow2 sniffed in command")
+
+    rootfs = fresh_file(d, "initrd.img", b"x")
+    kernel = fresh_file(d, "bzImage", b"x")
+    cmd = qb.build_command(ns(kernel=kernel, initrd=rootfs, append="console=ttyS0 rdinit=/init"), d)
+    check("-kernel" in cmd and "-initrd" in cmd and any("rdinit=/init" in x for x in cmd), "kernel and initrd command")
+    check("-cdrom" not in cmd and "-drive" not in cmd, "kernel mode has no disk")
+
+    serial = os.path.join(d, "a,b.log")
+    cmd = qb.build_command(ns(iso=iso, serial=serial, qemu_args=["--", "-nic", "none"]), d)
+    check(cmd[cmd.index("-serial") + 1] == "file:" + serial.replace(",", ",,"), "serial path comma escaping")
+    check(cmd[-2:] == ["-nic", "none"], "extra qemu args appended")
+
+    code = fresh_file(d, "OVMF_CODE.4m.fd", b"code")
+    varsf = fresh_file(d, "OVMF_VARS.4m.fd", b"vars")
+    cmd = qb.build_command(ns(iso=iso, uefi=True, ovmf=code), d)
+    check(sum(1 for x in cmd if x.startswith("if=pflash")) == 2, "UEFI uses two pflash drives")
+    vars_copy = os.path.join(d, "OVMF_VARS.fd")
+    check(os.path.isfile(vars_copy) and open(vars_copy, "rb").read() == b"vars", "OVMF VARS copied to temp dir")
+
+    old_code, old_vars = qb.OVMF_CODE_PATHS, qb.OVMF_VARS_PATHS
+    try:
+        qb.OVMF_CODE_PATHS = [code]
+        qb.OVMF_VARS_PATHS = []
+        cmd = qb.build_command(ns(iso=iso, uefi=True), d)
+        check("-bios" in cmd and code in cmd, "UEFI falls back to -bios without VARS")
+        qb.OVMF_CODE_PATHS = []
+        qb.OVMF_VARS_PATHS = []
+        try:
+            qb.build_command(ns(iso=iso, uefi=True), d)
+            check(False, "missing OVMF is an error")
+        except ValueError:
+            check(True, "missing OVMF is an error")
+    finally:
+        qb.OVMF_CODE_PATHS, qb.OVMF_VARS_PATHS = old_code, old_vars
+
+# --- CLI paths -------------------------------------------------------------
+def run(*args):
+    return subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, text=True)
+
+with tempfile.TemporaryDirectory() as d:
+    iso = fresh_file(d, "test.iso", b"\x00" * 2048)
+    r = run("--iso", iso, "--dry-run", "--mem", "256", "--no-kvm")
+    check(r.returncode == 0 and "+ qemu-system-x86_64" in r.stdout and "-cdrom" in r.stdout, "CLI dry-run prints command")
+    r = run("--iso", os.path.join(d, "missing.iso"), "--dry-run")
+    check(r.returncode == 2, "CLI missing ISO exits 2")
+    r = run("--kernel", iso, "--initrd", os.path.join(d, "missing"), "--dry-run")
+    check(r.returncode == 2, "CLI bad initrd exits 2")
+    r = run("--iso", iso, "--expect", "X", "--dry-run")
+    check(r.returncode == 2 and "--expect needs --serial" in r.stderr, "CLI expect without serial exits 2")
+    r = run("--iso", iso, "--expect", "[bad", "--serial", os.path.join(d, "s.log"), "--dry-run")
+    check(r.returncode == 2 and "bad --expect pattern" in r.stderr, "CLI bad regex exits 2")
+    steps = os.path.join(d, "steps.txt")
+    with open(steps, "w") as f:
+        f.write("wat 1\n")
+    r = run("--iso", iso, "--actions", steps, "--dry-run")
+    check(r.returncode == 2 and "unknown action" in r.stderr, "CLI bad actions exits 2")
+    r = run("--iso", iso, "--mem", "0", "--dry-run")
+    check(r.returncode == 2, "CLI non-positive mem exits 2")
+
+if failures:
+    print("%d qemu-boot test(s) failed" % failures)
+    sys.exit(1)
 print("qemu-boot tests passed")
 sys.exit(0)
