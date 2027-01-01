@@ -42,6 +42,34 @@ one set of tools so the second project does not write it again.
 - Project files: halcora packages, themes, the kernel source tree.
 - Anything tied to one distro name or one kernel version.
 
+## Use this in 3 steps
+
+```sh
+# 1. Get os-kit at the current revision.
+git clone https://github.com/Ron-warrior/os-kit
+git -C os-kit checkout 007488e4aed34e2a62a9e837ba2fce18d3488a8b
+
+# 2. Boot an ISO in QEMU and prove the serial marker and screenshot.
+python3 os-kit/bin/qemu-boot.py --iso out/your.iso \
+  --serial proof/live.log --shot proof/live.png --expect "BOOT_OK"
+# Add --uefi for OVMF, --no-kvm on hosts without KVM, or --actions proof/steps.txt.
+
+# 3. Prove an unattended install, then check the ISO and release folder.
+python3 os-kit/bin/qemu-install.py --iso out/your.iso \
+  --disk proof/installed.qcow2 --install-append "console=ttyS0" \
+  --install-expect INSTALL_OK --login-expect LOGIN_OK --log-dir proof/install
+python3 os-kit/bin/iso-check.py out/your.iso --require-boot --expect-label YOUR_LABEL
+bash os-kit/bin/release-sums.sh write dist
+bash os-kit/bin/release-check.sh dist --require-boot --expect-label YOUR_LABEL
+```
+
+Change `out/your.iso`, `YOUR_LABEL` and the marker names to match your image.
+`--install-append` must include the installer's unattended kernel options
+(and a serial console such as `console=ttyS0` if your markers go to the serial
+log). Replace the commit in step 1 when you adopt a newer os-kit revision. For
+a release folder, put the ISO in `dist` first; `release-sums.sh write dist`
+creates `SHA256SUMS`.
+
 ## Use it
 
 ```
@@ -114,8 +142,9 @@ printing the `--expect` marker (for example a kernel poweroff), the run still
 succeeds.
 
 Run it from a clone, or copy `bin/` into the project. It needs `python3` and
-`qemu-system-x86_64`; KVM is used when `/dev/kvm` exists (pass `--no-kvm` for
-TCG, or on hosts without KVM). Use `--mem 256` on small test images.
+`qemu-system-x86_64`; KVM is used only when `/dev/kvm` exists and is readable
+and writable by the current user (pass `--no-kvm` for TCG, or when KVM is not
+usable). Use `--mem 256` on small test images.
 
 ## Boot proof (real QEMU, no root)
 
@@ -190,11 +219,12 @@ From the second round (2027-01-01):
 ## Status
 
 - halcora: adopted on 2026-12-30 and pinned at
-  `13805b3f37ed79386331aeb994d9088fb5588adf` in `scripts/os-kit.sh` on
+  `007488e4aed34e2a62a9e837ba2fce18d3488a8b` in `scripts/os-kit.sh` on
   2027-01-01. ISO checks, `SHA256SUMS` and release checks call
   `bin/iso-check.py`, `bin/release-sums.sh` and `bin/release-check.sh`; every
   boot proof (full ISO on BIOS and UEFI, lite ISO on BIOS, installer run,
-  installed disk) was made with this `bin/qemu-boot.py`.
+  installed disk) was made with this `bin/qemu-boot.py`. Full and lite
+  unattended install and disk-boot proofs passed in CI run `53153955563`.
 - linux-7.3.5-kernel: adopted on 2027-01-01, pinned at
   `13805b3f37ed79386331aeb994d9088fb5588adf` in `merge/scripts/os-kit.sh` and
   documented in `merge/OS-KIT.md` and the root README. No kernel boot proof has

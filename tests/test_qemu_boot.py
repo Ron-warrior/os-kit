@@ -164,6 +164,21 @@ with tempfile.TemporaryDirectory() as d:
     cmd = qb.build_command(ns(iso=iso), d)
     check("-cdrom" in cmd and iso in cmd and "-boot" in cmd and cmd[cmd.index("-boot") + 1] == "d", "iso command")
     check("-enable-kvm" not in cmd, "no-kvm omits KVM flags")
+
+    # KVM is enabled only when /dev/kvm exists AND is readable and writable.
+    old_exists, old_access = qb.os.path.exists, qb.os.access
+    try:
+        qb.os.path.exists = lambda p: p == "/dev/kvm"
+        qb.os.access = lambda p, mode: False
+        cmd = qb.build_command(ns(iso=iso, no_kvm=False), d)
+        check("-enable-kvm" not in cmd,
+              "present but inaccessible /dev/kvm omits KVM flags")
+        qb.os.access = lambda p, mode: mode == (os.R_OK | os.W_OK)
+        cmd = qb.build_command(ns(iso=iso, no_kvm=False), d)
+        check("-enable-kvm" in cmd, "readable/writable /dev/kvm enables KVM")
+    finally:
+        qb.os.path.exists = old_exists
+        qb.os.access = old_access
     check("-serial" in cmd and cmd[cmd.index("-serial") + 1] == "none", "serial none when not set")
     check(any(x.startswith("unix:") and x.endswith(",server,nowait") for x in cmd), "monitor unix socket")
 

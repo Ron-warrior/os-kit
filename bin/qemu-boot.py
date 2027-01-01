@@ -317,6 +317,11 @@ def is_arm_qemu(qemu):
     return "aarch64" in name or "arm" in name
 
 
+def kvm_usable(path="/dev/kvm"):
+    """True when the KVM device exists and this user can read and write it."""
+    return os.path.exists(path) and os.access(path, os.R_OK | os.W_OK)
+
+
 def build_command(a, tmpdir):
     """Build the QEMU argument list from parsed options (no QEMU start)."""
     cmd = [
@@ -332,7 +337,7 @@ def build_command(a, tmpdir):
     cmd += ["-no-reboot"]
     if getattr(a, "machine", None):
         cmd += ["-M", a.machine]
-    if not a.no_kvm and os.path.exists("/dev/kvm"):
+    if not a.no_kvm and kvm_usable():
         cmd += ["-enable-kvm"]
         if not getattr(a, "cpu", None):
             cmd += ["-cpu", "host"]
