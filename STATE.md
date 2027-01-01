@@ -1,6 +1,6 @@
 # os-kit state
 
-Date: 2027-01-01 (round 3)
+Date: 2027-01-01 (round 4)
 
 ## What it does
 
@@ -90,3 +90,50 @@ This STATE update records the round-3 revision and evidence on top of os-kit
 code rev `007488e4aed34e2a62a9e837ba2fce18d3488a8b` (local `9fa94f0`). It is
 pushed through the GitHub integration, which triggers a fresh push CI run on
 the final head; its run ID and conclusion are recorded in the final report.
+
+## Round 4 (2027-01-01)
+
+- Code commit: `452a2cd53f703cb81e698cb9960cc47063ae8575` (local equivalent
+  `51b47d9`); README pin docs commit:
+  `4bc3820a7d4af7da0fb6274ace4c52e9af9f062d` (local equivalent `0f9857f`).
+  Fixes `bin/qemu-boot.py` so KVM is enabled only when `/dev/kvm` exists and
+  is readable and writable by the current user, via `kvm_usable()` using
+  `os.access(R_OK | W_OK)`; adds regression checks in
+  `tests/test_qemu_boot.py`.
+- Local checks: `bash tests/selftest.sh` passed; `python3
+  tests/test_qemu_boot.py` passed with 83 `ok:` checks; `python3
+  tests/test_qemu_install.py` passed with 51 `ok:` checks; `py_compile`
+  passed.
+- Bug fixed in the kit: restricted runners with an inaccessible `/dev/kvm` no
+  longer get `-enable-kvm`; explicit `--no-kvm` still works, and Halcora keeps
+  passing it when its runner cannot access `/dev/kvm`.
+- Adopter: Halcora uses `bin/qemu-boot.py` for a real live ISO boot proof
+  (`live-proof` matrix full/lite x BIOS/UEFI) and documents the os-kit command;
+  Halcora pins code commit `452a2cd53f703cb81e698cb9960cc47063ae8575`.
+  Real CI run `53169248269` on commit
+  `23caaba2566263cd944735169076d37c9a1c3fa9` completed success on 2027-01-01:
+  full and lite ISOs booted live on BIOS and UEFI/OVMF, all four legs passed
+  with the `HALCORA_LIVE_READY` serial marker and desktop screenshot (artifacts
+  `halcora-<tier>-<firmware>-live-proof`), and install-proof plus prealpha
+  release also succeeded.
+- README has the short "Use this in 3 steps" section with exact commands;
+  `CHANGELOG.md` covers Rounds 1-4.
+- Final Round 4 kit revision before this STATE commit:
+  `4bc3820a7d4af7da0fb6274ace4c52e9af9f062d` (includes code commit
+  `452a2cd53f703cb81e698cb9960cc47063ae8575` and the README pin update).
+  This STATE update is pushed through the GitHub integration on top of that
+  revision. Because the STATE commit changes the head and the CI run cannot
+  name its own commit, the final STATE head SHA and the CI run ID/conclusion
+  on that head are recorded in the Round 4 report rather than in this file.
+
+## Adoption (Round 4)
+
+- Halcora `scripts/os-kit.sh` pins
+  `452a2cd53f703cb81e698cb9960cc47063ae8575`; allowlist already includes
+  `qemu-boot.py` and `qemu-install.py`.
+- Halcora CI live proof ran full/lite ISO BIOS and UEFI boots with
+  `qemu-boot.py`: run `53169248269` on commit
+  `23caaba2566263cd944735169076d37c9a1c3fa9` completed success on 2027-01-01.
+  All four legs passed (`HALCORA_LIVE_READY` serial marker + desktop
+  screenshot; artifacts `halcora-<tier>-<firmware>-live-proof`); install-proof
+  and prealpha release also succeeded.
