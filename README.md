@@ -5,7 +5,7 @@ Shared tools for the OS projects: halcora and the Linux kernel repo.
 Both projects build a system image and must prove it boots. This repo holds that
 one set of tools so the second project does not write it again.
 
-Used by: halcora, linux-7.3.5-kernel.
+Used by: halcora at 452a2cd53f703cb81e698cb9960cc47063ae8575, linux-7.3.5-kernel at 13805b3f37ed79386331aeb994d9088fb5588adf.
 
 ## What is in it
 
