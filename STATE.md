@@ -1,6 +1,6 @@
 # os-kit state
 
-Updated: 2027-01-01 (round 6)
+Updated: 2027-01-02 (round 13)
 
 ## What it does
 
@@ -182,3 +182,21 @@ GitHub Actions run IDs and results.
   `b3f5a974a3fda101ceac33e7cca80ad20192419b`; push CI run `53207738547`
   (conclusion: `completed/success`; jobs `selftest`, `head` and `qemu-proof`
   all success).
+
+## Round 13 (2027-01-02)
+
+- `.github/workflows/kit-check.yml` now resolves the caller's pinned ref and
+  the newest os-kit tag (via `sort -V`). It fails on an unknown pinned tag and
+  when the pinned major.minor line differs from the newest tag line; errors
+  name both the pinned ref and the newest kit tag.
+- `docs/UPGRADE.md` added with the exact three upgrade steps and the build
+  check for adopters.
+- Round 13 code commit: `20d4407deb844b3e7cf227662c97e6f8abe93316`.
+- Green runs on that commit: CI `53249724210` success; `kit-check.yml` on
+  `main` `53249819090` success.
+- Failure proof runs on deleted test branch `test/kit-version-guard` at that
+  commit: old pin `v0.1.0` run `53249834576` failure; unknown pin `v9.9.9` run
+  `53249834831` failure.
+- Adopters still call `kit-check.yml@v0.2.0`; the version guard is on `main`
+  after `v0.2.0`, so it applies to callers that pin a newer tag or `main`, or
+  after a new kit tag is cut. The `v0.2.0` tag is unchanged.
