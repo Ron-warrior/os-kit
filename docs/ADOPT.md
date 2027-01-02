@@ -76,3 +76,16 @@ The job fails if the SHA does not match or either test command fails.
 | linux-7.3.5-kernel | `13805b3f37ed79386331aeb994d9088fb5588adf` |
 
 The linux-7.3.5-kernel pin was not verified by this chat because the kernel repo was out of scope.
+
+## Release sync guard
+
+`.github/workflows/release-sync.yml` runs every six hours and on manual
+`workflow_dispatch`. It calls the shared android-kit release guard in kit mode.
+It fails when release tag `v0.1.0` no longer targets the kit-check pin
+`75cdf05edb06a0fb4a38471c016656ac819c59f3`, when the pin is not in `main`
+history, or when `main` CI has a red check.
+
+Read the failure from the `::error::release-sync:` lines in the job log or the
+job summary. To fix a moved tag, restore `v0.1.0` to the pinned commit. To move
+the pin, update the pin commit and the tag together, then update the adopter
+`kit_commit` values and docs.
