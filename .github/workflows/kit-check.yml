@@ -91,7 +91,7 @@ jobs:
             name="${ref#refs/tags/}"
             case "$name" in
               *^{})
-                name="${name%^{}}"
+                name="${name%'^{}'}"
                 tag_sha["$name"]="$sha"
                 ;;
               *)
