@@ -12,10 +12,26 @@ Used by: halcora at 452a2cd53f703cb81e698cb9960cc47063ae8575, linux-7.3.5-kernel
 os-kit is part of the kit set. The other kits are
 [ai-wire](https://github.com/Ron-warrior/ai-wire),
 [web-kit](https://github.com/Ron-warrior/web-kit) and
-[android-kit](https://github.com/Ron-warrior/android-kit). See [kits.md](kits.md)
-for the full index.
+[android-kit](https://github.com/Ron-warrior/android-kit). See
+[docs/KITS-INDEX.md](docs/KITS-INDEX.md) for the full index.
 
 To add os-kit to an app repository, see [docs/ADOPT.md](docs/ADOPT.md).
+
+## One-command upgrade
+
+From an os-kit checkout, run:
+
+```sh
+tools/kit-upgrade.sh /path/to/app            # upgrade to the newest tag
+tools/kit-upgrade.sh --check /path/to/app    # report behind, change nothing
+tools/kit-upgrade.sh /path/to/app v0.3.0     # upgrade to a named tag
+```
+
+It updates `OS_KIT_REV` in `scripts/os-kit.sh`, any pin default in
+`scripts/kit-pin.sh`, workflow caller refs for os-kit (`Kit check`, release
+sync and any other caller), and the README kit line. It prints a unified diff
+and does not commit or push. An unknown target tag fails and lists the tags
+that exist.
 
 ## What is in it
 

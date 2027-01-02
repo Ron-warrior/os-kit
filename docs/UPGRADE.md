@@ -3,6 +3,20 @@
 A kit pin is one tag everywhere. `kit-check` fails when the pinned tag is
 unknown, or when it is on an older major.minor line than the newest kit tag.
 
+## One-command upgrade
+
+From an os-kit checkout, one command updates the pin file, the pin script
+default when present, the workflow caller refs and the README kit line:
+
+```sh
+tools/kit-upgrade.sh <app-repo>            # newest tag
+tools/kit-upgrade.sh --check <app-repo>    # report only, changes nothing
+tools/kit-upgrade.sh <app-repo> <target-tag>
+```
+
+It prints a unified diff and does not commit or push. An unknown target tag
+fails and lists the existing tags. The manual steps below remain the reference.
+
 ## Three steps
 
 1. Set `OS_KIT_REV` in `scripts/os-kit.sh` to the new tag, for example
