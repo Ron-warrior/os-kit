@@ -2,6 +2,13 @@
 
 All notable changes to os-kit are recorded here.
 
+## Round 17 - 2027-01-02 (v0.5.0)
+
+- Added `bin/image-shrink.sh`: shrink an ISO or disk image copy and verify the
+  result without booting it. The original image is never modified.
+- First real use: halcora's ISO workflow now runs `image-shrink.sh` on a copy of
+  the built ISO as a smoke check.
+
 ## Round 4 - 2027-01-01
 
 - Halcora uses `bin/qemu-boot.py` for a live ISO boot proof in CI.
