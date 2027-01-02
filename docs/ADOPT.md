@@ -7,16 +7,17 @@ tag or exact commit, verifies the checkout and runs the kit's real tests.
 
 Tag `v0.2.0` targets commit `a808da940ae4df0f5bf412649c2581de16a90ab7`.
 Choose the tag for the workflow check or the full 40-character lowercase hex
-commit your repository uses. For example, halcora's current pin is:
+commit your repository uses. For example, halcora's current pin is `v0.2.0`.
 
-```
-75cdf05edb06a0fb4a38471c016656ac819c59f3
-```
-
-Put a commit in your repository's existing pin location (for example
+Put the same tag or commit in your repository's pin location (for example
 `OS_KIT_REV` in `scripts/os-kit.sh`) and in the workflow input below.
 Pin files: `scripts/os-kit.sh` (`OS_KIT_REV`) and `.github/workflows/kit-check.yml`.
 Pin script: `scripts/kit-pin.sh`.
+
+## New app template
+
+Copy the four files from [TEMPLATE.md](TEMPLATE.md) and replace the named
+placeholders.
 
 ## One-line workflow snippet
 
@@ -81,7 +82,7 @@ The job fails if the ref does not match or either test command fails.
 
 ## Upgrade the pin
 
-1. Choose the new tag or commit and set `OS_KIT_REV` in `scripts/os-kit.sh` and `kit-ref` in the caller to the same commit when using a local pin.
+1. Choose the new tag or commit and set `OS_KIT_REV` in `scripts/os-kit.sh` and `kit_ref` (or `kit_commit`) in the workflow to the same pin.
 2. Set `kit_ref` (or `kit_commit`) in `.github/workflows/kit-check.yml` to the same pin.
 3. Push and confirm the `Kit check` workflow is green.
 
@@ -91,10 +92,11 @@ The job fails if the ref does not match or either test command fails.
 
 | Adopter | Current pin | Kind |
 | --- | --- | --- |
-| halcora | `75cdf05edb06a0fb4a38471c016656ac819c59f3` | commit |
+| halcora | `v0.2.0` | tag |
 | linux-7.3.5-kernel | `13805b3f37ed79386331aeb994d9088fb5588adf` | commit |
 
-The linux-7.3.5-kernel pin was not verified by this chat because the kernel repo was out of scope. Adopters keep their current commit pins and can switch the workflow check to `kit_ref: v0.2.0` when ready.
+halcora pins os-kit at `v0.2.0` in `scripts/os-kit.sh` and its kit-check workflow.
+linux-7.3.5-kernel stays on its commit pin and is out of scope.
 
 ## Release sync guard
 
