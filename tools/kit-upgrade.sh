@@ -208,7 +208,7 @@ awk -v old="$old" -v new="$new" '
         changed = 0
         seen = 0
     }
-    /^#{1,6}[[:space:]]/ {
+    /^#+[[:space:]]/ {
         heading = tolower($0)
         in_kit = (index(heading, "kit") > 0) ? 1 : 0
         print
