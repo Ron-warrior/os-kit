@@ -428,7 +428,7 @@ if ! grep -Fq 'name="${name%'"'"'^{}'"'"'}"' "$ROOT/.github/workflows/kit-check.
     exit 1
 fi
 peeled='v9.9.9^{}'
-if [ "${peeled%'"'"'^{}'"'"'}" != 'v9.9.9' ]; then
+if [ "${peeled%'^{}'}" != 'v9.9.9' ]; then
     echo "peeled tag parsing test failed" >&2
     exit 1
 fi
