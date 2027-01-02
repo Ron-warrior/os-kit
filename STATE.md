@@ -1,6 +1,6 @@
 # os-kit state
 
-Updated: 2027-01-02 (round 15)
+Updated: 2027-01-02 (round 16)
 
 ## What it does
 
@@ -29,6 +29,12 @@ Updated: 2027-01-02 (round 15)
   Torito ISO generators, real QEMU proof script and proof artifacts, and
   `test_qemu_install.py` covering ISO + disk attachment, reboot without ISO,
   comma escaping, early failure and fail-fast behavior.
+- `tools/kit-upgrade.sh` - one-command pin upgrade with `--check`; rewrites the
+  pin file and callers and prints a short diff.
+- `tools/kit-doctor.sh` - scans a folder of app checkouts and prints a table of
+  app, pinned version, newest version, behind/current and pin agreement;
+  `--check` exits non-zero when any app is behind or out of sync; covered in
+  `tests/selftest.sh`.
 
 ## Tests
 
@@ -257,3 +263,50 @@ GitHub Actions run IDs and results.
   printed `os-kit v0.3.0`; Kit check run `53264067547` green. Branch deleted.
   No new tag cut; newest tag remains `v0.3.0`.
 - Updated `RELEASES.md` and this `STATE.md` for Round 15.
+
+## Round 16 (2027-01-02)
+
+- Cut annotated tag `v0.4.0` (tag object
+  `4f9c9693c2c0401ba92c0fcf75e18c73b0dd3e02`) at head commit
+  `a24ea8a95f78596e7408ee80bf534d7368e0df08`, which holds
+  `tools/kit-upgrade.sh`, `docs/KITS-INDEX.md`, the README "One-command
+  upgrade" section, `docs/UPGRADE.md` and the kit-check version guard. GitHub
+  release `v0.4.0` (id `507349279`) has release notes for changes since
+  `v0.3.0`, the three-line caller snippet, the tag head, the green CI run and
+  the upgrade command. Tag-head CI run `53264883704` is green.
+- Added `tools/kit-doctor.sh` (executable, POSIX shell): scans a folder of app
+  checkouts, prints a table of app, pinned os-kit version, newest os-kit
+  version, `behind` or `current`, and whether the pin script and both callers
+  agree; `--check` exits non-zero when any app is behind or pin sources
+  disagree. Covered in `tests/selftest.sh`; local `bash tests/selftest.sh`
+  passes with `kit-doctor ok`.
+- Halcora moved to `v0.4.0` with the kit tool itself from the exact `v0.4.0`
+  checkout (`tools/kit-upgrade.sh`, log `work/r16/logs/halcora-os-kit.log`);
+  no tool bug found. Main commit
+  `46824e45457be5db192a5da981677d616313a616`; the tool diffed
+  `scripts/os-kit.sh`, `.github/workflows/kit-check.yml` and `README.md`
+  (3 files).
+  - Kit check `53267019475` green; Check `53267019108` green.
+  - Kit-check log shows `Uses:
+    Ron-warrior/os-kit/.github/workflows/kit-check.yml@refs/tags/v0.4.0
+    (4f9c9693c2c0401ba92c0fcf75e18c73b0dd3e02)`, `pinned os-kit tag:
+    v0.4.0`, and `os-kit checked out at
+    a24ea8a95f78596e7408ee80bf534d7368e0df08`.
+  - The push changed `scripts/os-kit.sh`, so halcora's ISO workflow triggered
+    on main (ISO build/publish run `53267019217`, publishing prealpha
+    from `46824e45`). The first release-sync run `53267901772` failed with
+    `release prealpha was built from e3eb809..., but main has newer ISO inputs
+    in 46824e...: scripts/os-kit.sh` while the ISO rebuild was pending. After
+    the ISO run published, release-sync guard run
+    `53271555039` was green.
+- Doctor proof on real app copies in `work/r16/doctor-proof/apps`:
+  - All current: `halcora v0.4.0 v0.4.0 current yes`, exit 0; `--check`
+    exit 0.
+  - Rolled halcora back to `v0.3.0` with the tool
+    (`work/r16/doctor-proof/os-kit-halcora-v030-upgrade.log`):
+    `halcora v0.3.0 v0.4.0 behind yes`; `--check` exit 1.
+  - Reverted halcora to `v0.4.0` with the tool
+    (`work/r16/doctor-proof/os-kit-halcora-v040-revert.log`): all current,
+    `--check` exit 0.
+- Updated `docs/ADOPT.md`, `RELEASES.md`, `STATE.md` and `docs/KITS-INDEX.md`
+  for `v0.4.0`.

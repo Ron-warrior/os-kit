@@ -211,4 +211,73 @@ cmp -s "$tmp/custom-release-sync.before" "$tmp/up-app2/.github/workflows/release
 }
 echo "kit-upgrade ok"
 
+# ---- kit-doctor.sh ---------------------------------------------------------
+sh -n "$ROOT/tools/kit-doctor.sh"
+[ -x "$ROOT/tools/kit-doctor.sh" ] || { echo "tools/kit-doctor.sh is not executable" >&2; exit 1; }
+sh "$ROOT/tools/kit-doctor.sh" --help | grep -q '^usage: tools/kit-doctor.sh'
+
+mkdir -p "$tmp/doctor-apps"
+cp -a "$tmp/up-app" "$tmp/doctor-apps/app-a"
+make_upgrade_app "$tmp/doctor-apps/app-b" "## Kits"
+KIT_UPGRADE_REMOTE="$tmp/kit-remote.git" sh "$ROOT/tools/kit-upgrade.sh" \
+    "$tmp/doctor-apps/app-b" >/dev/null
+cat > "$tmp/doctor-apps/app-b/.github/workflows/release-sync.yml" <<'EOF'
+name: Release sync guard
+on: [workflow_dispatch]
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check release sync
+        run: |
+          set -euo pipefail
+          [ -f scripts/os-kit.sh ]
+          PIN="$(sed -n 's/^OS_KIT_REV="\([^"]*\)"$/\1/p' scripts/os-kit.sh | head -n 1)"
+          [ -n "$PIN" ]
+EOF
+mkdir -p "$tmp/doctor-apps/not-an-app"
+printf 'skip me\n' > "$tmp/doctor-apps/not-an-app/README.md"
+
+doctor_out=$(KIT_DOCTOR_REMOTE="$tmp/kit-remote.git" \
+    sh "$ROOT/tools/kit-doctor.sh" "$tmp/doctor-apps")
+printf '%s\n' "$doctor_out" | grep -q 'APP'
+printf '%s\n' "$doctor_out" | grep -Eq '^app-a[[:space:]]+v0\.2\.0[[:space:]]+v0\.2\.0[[:space:]]+current[[:space:]]+yes$'
+printf '%s\n' "$doctor_out" | grep -Eq '^app-b[[:space:]]+v0\.2\.0[[:space:]]+v0\.2\.0[[:space:]]+current[[:space:]]+yes$'
+if printf '%s\n' "$doctor_out" | grep -q 'not-an-app'; then
+    echo "kit-doctor included a non-app folder" >&2
+    exit 1
+fi
+KIT_UPGRADE_REMOTE="$tmp/kit-remote.git" \
+    sh "$ROOT/tools/kit-doctor.sh" --check "$tmp/doctor-apps" >/dev/null
+
+# A behind app is flagged and --check exits non-zero.
+make_upgrade_app "$tmp/doctor-apps/app-c" "## Kits"
+doctor_behind=$(KIT_DOCTOR_REMOTE="$tmp/kit-remote.git" \
+    sh "$ROOT/tools/kit-doctor.sh" "$tmp/doctor-apps")
+printf '%s\n' "$doctor_behind" | grep -Eq '^app-c[[:space:]]+v0\.1\.0[[:space:]]+v0\.2\.0[[:space:]]+behind[[:space:]]+yes$'
+if KIT_DOCTOR_REMOTE="$tmp/kit-remote.git" \
+    sh "$ROOT/tools/kit-doctor.sh" --check "$tmp/doctor-apps" >/dev/null; then
+    echo "kit-doctor --check passed with a behind app" >&2
+    exit 1
+fi
+
+# Revert the behind app; every app is current again.
+rm -rf "$tmp/doctor-apps/app-c"
+KIT_DOCTOR_REMOTE="$tmp/kit-remote.git" \
+    sh "$ROOT/tools/kit-doctor.sh" --check "$tmp/doctor-apps" >/dev/null
+
+# Disagreement between the pin script and a caller is flagged.
+mkdir -p "$tmp/doctor-bad"
+cp -a "$tmp/doctor-apps/app-a" "$tmp/doctor-bad/doctor-disagree"
+sed -i 's/kit_ref: v0\.2\.0/kit_ref: v0.1.0/' "$tmp/doctor-bad/doctor-disagree/.github/workflows/kit-check.yml"
+doctor_bad=$(KIT_DOCTOR_REMOTE="$tmp/kit-remote.git" \
+    sh "$ROOT/tools/kit-doctor.sh" "$tmp/doctor-bad")
+printf '%s\n' "$doctor_bad" | grep -Eq '^doctor-disagree[[:space:]]+v0\.2\.0[[:space:]]+v0\.2\.0[[:space:]]+current[[:space:]]+no$'
+if KIT_DOCTOR_REMOTE="$tmp/kit-remote.git" \
+    sh "$ROOT/tools/kit-doctor.sh" --check "$tmp/doctor-bad" >/dev/null; then
+    echo "kit-doctor --check passed with disagreeing callers" >&2
+    exit 1
+fi
+echo "kit-doctor ok"
+
 echo "os-kit selftest passed"
