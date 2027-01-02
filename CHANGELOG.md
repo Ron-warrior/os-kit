@@ -2,6 +2,12 @@
 
 All notable changes to os-kit are recorded here.
 
+## Round 19 - 2027-01-02 (v0.5.1)
+
+- Fixed `kit-check.yml` so it strips the `^{}` suffix from peeled annotated
+tags. Before this the newest tag was read as `vX.Y.Z^{}}`, and a pinned tag
+could be reported as unknown.
+
 ## Round 17 - 2027-01-02 (v0.5.0)
 
 - Added `bin/image-shrink.sh`: shrink an ISO or disk image copy and verify the
