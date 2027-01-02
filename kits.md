@@ -1,7 +1,7 @@
 # Ron-warrior kits
 
 Shared build and check kits for the projects. Each kit has an adoption guide in
-`docs/ADOPT.md`, a `kit-check` reusable workflow and a versioned `v0.1.0`
+`docs/ADOPT.md`, a `kit-check` reusable workflow and a versioned `v0.2.0`
 release.
 
 | Kit | Repository | What it does |

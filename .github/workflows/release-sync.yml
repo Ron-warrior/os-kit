@@ -16,6 +16,6 @@ jobs:
     with:
       mode: kit
       repo: Ron-warrior/os-kit
-      release_tag: v0.1.0
-      expected_commit: 75cdf05edb06a0fb4a38471c016656ac819c59f3
+      release_tag: v0.2.0
+      expected_commit: a808da940ae4df0f5bf412649c2581de16a90ab7
       kit_ref: main
