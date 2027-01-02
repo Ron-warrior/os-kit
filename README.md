@@ -56,6 +56,12 @@ that exist.
 - `bin/release-sums.sh` - write or verify `SHA256SUMS` for release assets.
 - `bin/release-check.sh` - check a release folder: verify `SHA256SUMS`, every
   `.iso` is listed, and every `.iso` passes `iso-check.py`.
+- `bin/image-shrink.sh` - report used and free space of an ISO or disk image,
+  shrink a copy with the right tool when installed (`xorriso` for ISO,
+  `e2fsck`/`resize2fs` for raw ext disks, `qemu-img` for qcow2), and verify the
+  copy is not corrupt without mounting or booting it. The original is never
+  modified, an output path equal to the input is refused, and the original
+  SHA-256 is checked before and after.
 - `tests/selftest.sh` - checks that need no QEMU (syntax, unit tests, ISO
   checks, release checksum round trips, dry runs).
 - `tests/make_test_boot.py`, `tests/make_test_iso.py` - build a tiny 512-byte
@@ -137,6 +143,10 @@ bin/iso-check.py halcora-full.iso --json
 bin/release-sums.sh write dist
 bin/release-sums.sh verify dist
 bin/release-check.sh dist --require-boot --expect-label Halcora
+
+# report used/free space and shrink a copy (original stays untouched)
+bin/image-shrink.sh halcora-full.iso halcora-full.shrunk.iso
+bin/image-shrink.sh installed.img installed.shrunk.img
 
 # self-test (no QEMU) and real boot proof
 bash tests/selftest.sh

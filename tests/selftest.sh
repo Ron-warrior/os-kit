@@ -280,4 +280,145 @@ if KIT_DOCTOR_REMOTE="$tmp/kit-remote.git" \
 fi
 echo "kit-doctor ok"
 
+# ---- image-shrink.sh -------------------------------------------------------
+tool="$ROOT/bin/image-shrink.sh"
+[ -x "$tool" ] || { echo "bin/image-shrink.sh is not executable" >&2; exit 1; }
+sh -n "$tool"
+sh "$tool" --help | grep -q '^usage: image-shrink.sh'
+
+command -v mke2fs >/dev/null 2>&1 || { echo "mke2fs not found; cannot test image-shrink" >&2; exit 1; }
+shrink="$tmp/shrink"
+mkdir -p "$shrink/payload"
+printf 'halcora payload\n' > "$shrink/payload/hello.txt"
+truncate -s 8M "$shrink/original.img"
+mke2fs -q -t ext4 -F -d "$shrink/payload" "$shrink/original.img"
+orig_sha=$(sha256sum "$shrink/original.img" | awk '{print $1}')
+orig_size=$(stat -c %s "$shrink/original.img")
+
+# Refuse to write over the input, and refuse to replace an existing output.
+if sh "$tool" "$shrink/original.img" "$shrink/original.img" > "$shrink/same.out" 2>&1; then
+    echo "image-shrink accepted output equal to input" >&2
+    exit 1
+fi
+grep -q 'refusing to overwrite the original' "$shrink/same.out"
+[ "$(sha256sum "$shrink/original.img" | awk '{print $1}')" = "$orig_sha" ] || {
+    echo "image-shrink changed the input on refusal" >&2
+    exit 1
+}
+printf 'keep me\n' > "$shrink/existing.img"
+if sh "$tool" "$shrink/original.img" "$shrink/existing.img" >/dev/null 2>&1; then
+    echo "image-shrink overwrote an existing output" >&2
+    exit 1
+fi
+[ "$(cat "$shrink/existing.img")" = "keep me" ] || {
+    echo "image-shrink changed an existing output" >&2
+    exit 1
+}
+
+# Shrink a raw ext4 copy: report space, resize the copy, verify, keep original.
+if ! sh "$tool" "$shrink/original.img" "$shrink/shrunk.img" > "$shrink/shrink.out" 2>&1; then
+    cat "$shrink/shrink.out" >&2
+    echo "image-shrink failed on a throwaway ext4 image" >&2
+    exit 1
+fi
+grep -q '^used: [0-9][0-9]* bytes$' "$shrink/shrink.out"
+grep -q '^free: [0-9][0-9]* bytes$' "$shrink/shrink.out"
+grep -q '^verify: e2fsck -fn ok' "$shrink/shrink.out"
+grep -q '^result: ok$' "$shrink/shrink.out"
+[ "$(sha256sum "$shrink/original.img" | awk '{print $1}')" = "$orig_sha" ] || {
+    echo "image-shrink changed the original image" >&2
+    exit 1
+}
+[ -f "$shrink/shrunk.img" ] || { echo "image-shrink did not write the output" >&2; exit 1; }
+[ "$(stat -c %s "$shrink/shrunk.img")" -lt "$orig_size" ] || {
+    echo "image-shrink did not shrink the ext4 copy" >&2
+    exit 1
+}
+e2fsck -fn "$shrink/shrunk.img" >/dev/null 2>&1 || {
+    echo "image-shrink output failed e2fsck -fn" >&2
+    exit 1
+}
+echo "image-shrink ext4 ok"
+
+# ISO: fallback trims trailing padding on a non-hybrid copy without xorriso.
+python3 "$ROOT/tests/make_test_iso.py" "$shrink/base.iso" >/dev/null
+cp "$shrink/base.iso" "$shrink/padded.iso"
+truncate -s +65536 "$shrink/padded.iso"
+padded_sha=$(sha256sum "$shrink/padded.iso" | awk '{print $1}')
+minbin="$shrink/minbin"
+mkdir -p "$minbin"
+for cmd in dirname basename pwd mktemp dd od tr sha256sum awk python3 cp stat truncate rm chmod mv cat readlink; do
+    p=$(command -v "$cmd" 2>/dev/null || true)
+    if [ -n "$p" ]; then ln -s "$p" "$minbin/$cmd"; fi
+done
+if ! PATH="$minbin" /bin/sh "$tool" "$shrink/padded.iso" "$shrink/trimmed.iso" > "$shrink/trim.out" 2>&1; then
+    cat "$shrink/trim.out" >&2
+    echo "image-shrink failed on an ISO copy" >&2
+    exit 1
+fi
+grep -q '^shrink: trimmed trailing padding on copy' "$shrink/trim.out"
+grep -q '^result: ok$' "$shrink/trim.out"
+[ "$(sha256sum "$shrink/padded.iso" | awk '{print $1}')" = "$padded_sha" ] || {
+    echo "image-shrink changed the original ISO" >&2
+    exit 1
+}
+[ "$(stat -c %s "$shrink/trimmed.iso")" -lt "$(stat -c %s "$shrink/padded.iso")" ] || {
+    echo "image-shrink did not trim ISO padding" >&2
+    exit 1
+}
+python3 "$ROOT/bin/iso-check.py" "$shrink/trimmed.iso" --require-boot >/dev/null || {
+    echo "image-shrink ISO output failed iso-check.py" >&2
+    exit 1
+}
+echo "image-shrink iso trim ok"
+
+# ISO: when xorriso is on PATH, the tool uses it on the copy.
+fakebin="$shrink/fakebin"
+mkdir -p "$fakebin"
+cat > "$fakebin/xorriso" <<'EOF'
+#!/bin/sh
+in=""
+out=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -indev) in=$2; shift 2 ;;
+        -outdev) out=$2; shift 2 ;;
+        *) shift ;;
+    esac
+done
+cp -- "$in" "$out"
+EOF
+chmod +x "$fakebin/xorriso"
+if ! PATH="$fakebin:$PATH" sh "$tool" "$shrink/base.iso" "$shrink/xorriso.iso" > "$shrink/xorriso.out" 2>&1; then
+    cat "$shrink/xorriso.out" >&2
+    echo "image-shrink failed with xorriso on PATH" >&2
+    exit 1
+fi
+grep -q '^shrink: rebuilding compact ISO copy with xorriso$' "$shrink/xorriso.out"
+grep -q '^result: ok$' "$shrink/xorriso.out"
+python3 "$ROOT/bin/iso-check.py" "$shrink/xorriso.iso" --require-boot >/dev/null || {
+    echo "image-shrink xorriso output failed iso-check.py" >&2
+    exit 1
+}
+echo "image-shrink iso xorriso ok"
+
+# qcow2 check runs when qemu-img is installed (skipped on hosts without it).
+if command -v qemu-img >/dev/null 2>&1; then
+    dd if=/dev/zero of="$shrink/qcow.raw" bs=1M count=4 status=none
+    qemu-img convert -f raw -O qcow2 "$shrink/qcow.raw" "$shrink/qcow.qcow2"
+    qcow_sha=$(sha256sum "$shrink/qcow.qcow2" | awk '{print $1}')
+    if ! sh "$tool" "$shrink/qcow.qcow2" "$shrink/qcow.shrunk.qcow2" > "$shrink/qcow.out" 2>&1; then
+        cat "$shrink/qcow.out" >&2
+        echo "image-shrink failed on a qcow2 copy" >&2
+        exit 1
+    fi
+    grep -q '^result: ok$' "$shrink/qcow.out"
+    qemu-img check "$shrink/qcow.shrunk.qcow2" >/dev/null
+    [ "$(sha256sum "$shrink/qcow.qcow2" | awk '{print $1}')" = "$qcow_sha" ] || {
+        echo "image-shrink changed the original qcow2" >&2
+        exit 1
+    }
+    echo "image-shrink qcow2 ok"
+fi
+
 echo "os-kit selftest passed"
