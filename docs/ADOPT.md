@@ -5,9 +5,9 @@ tag or exact commit, verifies the checkout and runs the kit's real tests.
 
 ## Pin os-kit
 
-Tag `v0.2.0` targets commit `a808da940ae4df0f5bf412649c2581de16a90ab7`.
+Tag `v0.3.0` targets commit `0c99c544d748737e0be7df7aab0760e0707a12c1`.
 Choose the tag for the workflow check or the full 40-character lowercase hex
-commit your repository uses. For example, halcora's current pin is `v0.2.0`.
+commit your repository uses. For example, halcora's current pin is `v0.3.0`.
 
 Put the same tag or commit in your repository's pin location (for example
 `OS_KIT_REV` in `scripts/os-kit.sh`) and in the workflow input below.
@@ -21,12 +21,12 @@ placeholders.
 
 ## One-line workflow snippet
 
-Call the reusable workflow at `v0.2.0` with a tag pin:
+Call the reusable workflow at `v0.3.0` with a tag pin:
 
 ```yaml
-uses: Ron-warrior/os-kit/.github/workflows/kit-check.yml@v0.2.0
+uses: Ron-warrior/os-kit/.github/workflows/kit-check.yml@v0.3.0
 with:
-  kit_ref: v0.2.0
+  kit_ref: v0.3.0
 ```
 
 `adopter_repo` is optional; the workflow uses the caller repository when it is
@@ -47,15 +47,15 @@ permissions:
 
 jobs:
   kit-check:
-    uses: Ron-warrior/os-kit/.github/workflows/kit-check.yml@v0.2.0
+    uses: Ron-warrior/os-kit/.github/workflows/kit-check.yml@v0.3.0
     with:
-      kit_ref: v0.2.0
+      kit_ref: v0.3.0
       adopter_repo: Ron-warrior/your-repo
 ```
 
 Inputs:
 
-- `kit_ref`: version tag to check out and test, for example `v0.2.0`.
+- `kit_ref`: version tag to check out and test, for example `v0.3.0`.
 - `kit_commit`: full 40-character lowercase hex commit (alternative to `kit_ref`).
 - `adopter_repo`: adopter repository path (optional; defaults to the caller repo).
 
@@ -70,7 +70,8 @@ The reusable workflow:
    repository if `adopter_repo` is empty.
 2. Checks out `Ron-warrior/os-kit` at the tag or pinned commit.
 3. Verifies that `git rev-parse HEAD` equals the tag target or `kit_commit` and
-   fails loudly with `::error::` on a mismatch.
+   fails loudly with `::error::` on a mismatch. It also fails when the pinned
+   tag is on an older major.minor line than the newest kit tag or is unknown.
 4. Runs:
 
 ```sh
@@ -88,25 +89,25 @@ The job fails if the ref does not match or either test command fails.
 
 | Kit | Version | Tag | Head commit |
 | --- | --- | --- | --- |
-| os-kit | 0.2.0 | `v0.2.0` | `a808da940ae4df0f5bf412649c2581de16a90ab7` |
+| os-kit | 0.3.0 | `v0.3.0` | `0c99c544d748737e0be7df7aab0760e0707a12c1` |
 
 | Adopter | Current pin | Kind |
 | --- | --- | --- |
-| halcora | `v0.2.0` | tag |
+| halcora | `v0.3.0` | tag |
 | linux-7.3.5-kernel | `13805b3f37ed79386331aeb994d9088fb5588adf` | commit |
 
-halcora pins os-kit at `v0.2.0` in `scripts/os-kit.sh` and its kit-check workflow.
+halcora pins os-kit at `v0.3.0` in `scripts/os-kit.sh` and its kit-check workflow.
 linux-7.3.5-kernel stays on its commit pin and is out of scope.
 
 ## Release sync guard
 
 `.github/workflows/release-sync.yml` runs every six hours and on manual
 `workflow_dispatch`. It calls the shared android-kit release guard in kit mode.
-It fails when release tag `v0.2.0` no longer targets
-`a808da940ae4df0f5bf412649c2581de16a90ab7`, when the tag target is not in
+It fails when release tag `v0.3.0` no longer targets
+`0c99c544d748737e0be7df7aab0760e0707a12c1`, when the tag target is not in
 `main` history, or when `main` CI has a red check.
 
 Read the failure from the `::error::release-sync:` lines in the job log or the
-job summary. To fix a moved tag, restore `v0.2.0` to
-`a808da940ae4df0f5bf412649c2581de16a90ab7`. To move the pin, update the pin
+job summary. To fix a moved tag, restore `v0.3.0` to
+`0c99c544d748737e0be7df7aab0760e0707a12c1`. To move the pin, update the pin
 commit and the tag together, then update the adopter pins and docs.

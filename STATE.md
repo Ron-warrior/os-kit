@@ -1,6 +1,6 @@
 # os-kit state
 
-Updated: 2027-01-02 (round 13)
+Updated: 2027-01-02 (round 14)
 
 ## What it does
 
@@ -197,6 +197,38 @@ GitHub Actions run IDs and results.
 - Failure proof runs on deleted test branch `test/kit-version-guard` at that
   commit: old pin `v0.1.0` run `53249834576` failure; unknown pin `v9.9.9` run
   `53249834831` failure.
-- Adopters still call `kit-check.yml@v0.2.0`; the version guard is on `main`
-  after `v0.2.0`, so it applies to callers that pin a newer tag or `main`, or
-  after a new kit tag is cut. The `v0.2.0` tag is unchanged.
+- Round 13 closed with halcora still on `v0.2.0`; Round 14 cut `v0.3.0` and
+  moved halcora onto it.
+
+## Round 14 (2027-01-02)
+
+- Cut annotated tag `v0.3.0` (tag object
+  `b96f7b8a3cba92fe7a3b57b2f3e054eb4e0dd681`) on commit
+  `0c99c544d748737e0be7df7aab0760e0707a12c1`, which holds the kit-check
+  version guard, `docs/UPGRADE.md` and `TEMPLATE.md`. GitHub release `v0.3.0`
+  (id `507263054`) has no assets. Tag-head CI run `53251306275` is green.
+- Release notes list changes since `v0.2.0`, the exact three-line caller
+  snippet, the head commit, the green CI run, and the note that the guard now
+  fails an app stuck on an old tag line.
+- Adopter moved to `v0.3.0`: halcora
+  `e3eb8099d6c7673467cdd4006826b32311da6479` in `scripts/os-kit.sh`, the
+  kit-check workflow and README.
+  - halcora: Kit check `53254609688` green; Check `53254609235` green; pages
+    `53254607551` green; ISO build/install/live-proof and prealpha release
+    publish run `53254609138` green (release body `Built from
+    e3eb8099d6c7673467cdd4006826b32311da6479`, full/lite ISOs and
+    SHA256SUMS); release-sync guard `53258257225` green (`release-sync ok:
+    repo=Ron-warrior/halcora mode=iso
+    newest_main=e3eb8099d6c7673467cdd4006826b32311da6479 release=prealpha
+    built_commit=e3eb8099d6c7673467cdd4006826b32311da6479 assets=4
+    os_kit_pin=v0.3.0 newest_kit_tag=v0.3.0`).
+  - Kit-check log shows `Uses:
+    Ron-warrior/os-kit/.github/workflows/kit-check.yml@refs/tags/v0.3.0`,
+    `pinned os-kit tag: v0.3.0`, and `os-kit checked out at
+    0c99c544d748737e0be7df7aab0760e0707a12c1`.
+- Guard bite proof: temporary branch `r14-guard-bite` in glint (android-kit
+  adopter, commit `6cc9a76218a721301d46ff2894c63a7a4b3f7348`) set the pin back
+  to `v0.2.0`; Kit check run `53254996644` failed with the version error
+  (`pinned ref v0.2.0 is far behind newest kit tag v0.3.0 (pinned line v0.2,
+  newest line v0.3); upgrade with docs/UPGRADE.md`). Branch deleted.
+- Updated `docs/ADOPT.md`, `RELEASES.md` and this `STATE.md` for `v0.3.0`.
