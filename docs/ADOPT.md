@@ -6,10 +6,10 @@ exact commit, verifies the commit SHA and runs the kit's real tests.
 ## Pin os-kit
 
 Choose the full 40-character lowercase hex os-kit commit your repository uses.
-For the code in this repository the current pin is:
+For example, halcora's current pin is:
 
 ```
-452a2cd53f703cb81e698cb9960cc47063ae8575
+75cdf05edb06a0fb4a38471c016656ac819c59f3
 ```
 
 Put this commit in your repository's existing pin location (for example
@@ -34,7 +34,7 @@ jobs:
   kit-check:
     uses: Ron-warrior/os-kit/.github/workflows/kit-check.yml@v0.1.0
     with:
-      kit_commit: 452a2cd53f703cb81e698cb9960cc47063ae8575
+      kit_commit: 75cdf05edb06a0fb4a38471c016656ac819c59f3
       adopter_repo: Ron-warrior/your-repo
 ```
 
@@ -66,9 +66,13 @@ The job fails if the SHA does not match or either test command fails.
 
 ## Upgrade the pin
 
-1. Choose the new 40-character os-kit commit.
-2. Update the pin in your repository (for example `OS_KIT_REV` in
-   `scripts/os-kit.sh`) and the `kit_commit` input in your kit-check workflow.
-3. Keep the `uses:` line on the released reusable workflow unless you also
-   intend to change its version.
-4. Commit the change and check that the Kit check run is green.
+1. Choose the new 40-character os-kit commit and set `OS_KIT_REV` in `scripts/os-kit.sh` to it.
+2. Set `kit_commit` in `.github/workflows/kit-check.yml` to the same commit.
+3. Push and confirm the `Kit check` workflow is green.
+
+| Adopter | Current pin |
+| --- | --- |
+| halcora | `75cdf05edb06a0fb4a38471c016656ac819c59f3` |
+| linux-7.3.5-kernel | `13805b3f37ed79386331aeb994d9088fb5588adf` |
+
+The linux-7.3.5-kernel pin was not verified by this chat because the kernel repo was out of scope.
