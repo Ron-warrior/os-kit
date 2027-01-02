@@ -421,4 +421,17 @@ if command -v qemu-img >/dev/null 2>&1; then
     echo "image-shrink qcow2 ok"
 fi
 
+
+# kit-check must strip the ^{} suffix from peeled annotated tags.
+if ! grep -Fq 'name="${name%'"'"'^{}'"'"'}"' "$ROOT/.github/workflows/kit-check.yml"; then
+    echo "kit-check.yml does not strip the ^{} suffix from peeled tags" >&2
+    exit 1
+fi
+peeled='v9.9.9^{}'
+if [ "${peeled%'"'"'^{}'"'"'}" != 'v9.9.9' ]; then
+    echo "peeled tag parsing test failed" >&2
+    exit 1
+fi
+echo "peeled tag parsing ok"
+
 echo "os-kit selftest passed"
